@@ -532,7 +532,7 @@ const Render = (() => {
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
     if (!sc) return;
     const need = Math.max(w / (W - TX * 3), h / (H - 24)), want = Math.max(1.9 * dpr, Math.min(w / (TX * (sc.cart.cols + .6)), h / (TZ * 9.2)));
-    view.z = Math.max(1, Math.ceil(need), Math.round(want)); view.w = Math.ceil(w / view.z) + 1; view.h = Math.ceil(h / view.z) + 1; view.dpr = dpr; cam.set = false;
+    view.z = Math.max(1, need, Math.round(want) * .8);   /* 引きで映す。景色の外が出ない need は下回らない */ view.w = Math.ceil(w / view.z) + 1; view.h = Math.ceil(h / view.z) + 1; view.dpr = dpr; cam.set = false;
     for (const k in fb) { gl.deleteTexture(fb[k].t); gl.deleteFramebuffer(fb[k].f); }
     fb = { w: target(view.w * D, view.h * D, true), a: target(view.w >> 1 || 1, view.h >> 1 || 1, true), b: target(view.w >> 1 || 1, view.h >> 1 || 1, true) };
   }
@@ -611,7 +611,9 @@ const Render = (() => {
     for (const o of S) { const r = atlas.list[o.k]; if (o.small) continue; const b = near(o.x, o.z, o.me || o.k === 'lamp1'); const sun = b === SUN; shadow(o.k, o.x, o.z, o.h, b, (sun ? (o.me ? .40 : .26) * (1 - storm * .5) : .55) * o.v, o.flip, o.me);
       if (o.me) { disc(o.x, o.z, o.h, 13, 5, [0, 0, 0, .42], 3); for (const [dx, w] of r.f) disc(o.x + (o.flip ? -dx : dx) / TX, o.z + .005, o.h, w * .72 + 1, 2.5, [0, 0, 0, r.f.length > 1 ? .70 : .76], 3); }   /* 広い輪と、靴ごとの芯 */ else disc(o.x, o.z, o.h, Math.min(r.w / D * .6, 42), Math.min(8, r.w / D * .17), [0, 0, 0, .5 * o.v], 3); }
     glow(hx, pz, ph + hh - 2, 30 + oil * 34, [.95, .5, .16], .12 * fl);
-    for (const o of S) sprite(o.k, o.x, o.z, o.h, { flip: o.flip, floor: o.fl, vis: o.v, dy: o.dy, em: o.k === 'parcel' ? 0 : 1 });
+    /* 配達人の手前に重なる木や建物は透かす */
+    const me = atlas.list[pk], mh = me.ay / D, cover = o => { if (o.me || o.z <= pz) return 1; const r = atlas.list[o.k], dx = Math.abs(o.x - px) * TX, top = sy(o.z, o.h) - r.ay / D, hit = dx < (r.w + me.w) / D / 2 - 5 && top < sy(pz, ph) - mh * .35 && r.ay / D > 24; return hit ? .38 : 1; };
+    for (const o of S) sprite(o.k, o.x, o.z, o.h, { a: cover(o), me: o.me, flip: o.flip, floor: o.fl, vis: o.v, dy: o.dy, em: o.k === 'parcel' ? 0 : 1 });
     /* にじむ光 */
     glow(hx, pz + .05, ph + hh, 10 * fl, [1, .66, .28], .16 + oil * .10);
     s.lamps.forEach((l, i) => { const v = lampV[i]; if (v > .01) { glow(l.x + .60, l.y + .46, 34, 20, [1, .7, .3], .30 * v); glow(l.x + .60, l.y + .46, 32, 62, [.95, .5, .16], .16 * v); } });
