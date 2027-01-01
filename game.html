@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>ASH &amp; LANTERN — 灰の郵便路（アクション面 h-1〜h-2）</title>
+<style>
+  html, body { margin:0; padding:0; background:#14171c; height:100%; overflow:hidden;
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif; color:#F2EBE0;
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent; }
+  #wrap { position:fixed; inset:0; display:flex; align-items:center; justify-content:center; background:#14171c; }
+  #stage { position:relative; }
+  canvas { display:block; width:100%; height:100%; background:#252B33; touch-action:none; }
+  /* ---------- title screen (title-screen standard v1.2) ---------- */
+  #titleScreen { position:absolute; inset:0; display:flex; flex-direction:row;
+    padding:calc(env(safe-area-inset-top, 0px) + 20px) 20px 20px 20px; box-sizing:border-box;
+    background:linear-gradient(180deg, rgba(20,23,28,.55), rgba(20,23,28,.82)); }
+  #titleLeft { flex:1.2; display:flex; align-items:center; justify-content:center; min-width:0; }
+  #titleLeft img { max-width:100%; max-height:88%; object-fit:contain; }
+  #titleRight { flex:1; display:flex; flex-direction:column; justify-content:center; overflow-y:auto; padding-left:20px; }
+  .tbtn { height:56px; margin-bottom:12px; border:1px solid rgba(242,235,224,.55); border-radius:10px;
+    background:rgba(37,43,51,.88); color:#F2EBE0; font-size:19px; text-align:center; cursor:pointer; flex:none; }
+  .tbtn:active { background:rgba(31,110,120,.85); }
+  #titleMission { font-size:14px; line-height:1.7; color:#D6D8DA; margin:8px 2px 18px 2px; }
+  /* ---------- dialogue ---------- */
+  #dialogue { position:absolute; left:20px; right:20px; bottom:16px; background:rgba(20,23,28,.88);
+    border:1px solid rgba(242,235,224,.35); border-radius:10px; padding:14px 18px; display:none; cursor:pointer; }
+  #dlgName { font-size:13px; color:#E0A526; margin-bottom:4px; }
+  #dlgText { font-size:17px; line-height:1.65; }
+  #dlgNext { text-align:right; font-size:12px; color:#7A7F85; }
+  /* ---------- touch controls ---------- */
+  #touch { position:absolute; inset:auto 0 0 0; display:none; justify-content:space-between; padding:0 14px 14px 14px; pointer-events:none; }
+  .tgroup { display:flex; gap:12px; pointer-events:none; }
+  .tc { pointer-events:auto; width:64px; height:64px; border-radius:50%; border:1px solid rgba(242,235,224,.45);
+    background:rgba(20,23,28,.55); color:#F2EBE0; font-size:15px; display:flex; align-items:center; justify-content:center; }
+  .tc.on { background:rgba(224,165,38,.65); }
+  /* ---------- generic overlay ---------- */
+  #overlay { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(20,23,28,.78); flex-direction:column; text-align:center; padding:20px; box-sizing:border-box; }
+  #ovTitle { font-size:26px; margin-bottom:12px; }
+  #ovText { font-size:16px; line-height:1.8; color:#D6D8DA; margin-bottom:20px; white-space:pre-line; }
+  .hidden { display:none !important; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="stage">
+    <canvas id="cv" width="1170" height="658"></canvas>
+
+    <div id="titleScreen">
+      <div id="titleLeft"><img id="logoImg" src="assets/logo.jpg" alt="ASH &amp; LANTERN — 灰の郵便路"></div>
+      <div id="titleRight">
+        <div id="titleMission">消えかけた街灯に種火を移し、灰の街道の先にある灯へ、郵便嚢を届けよ。</div>
+        <button class="tbtn" id="btnNew">はじめから</button>
+        <button class="tbtn hidden" id="btnContinue">つづきから</button>
+      </div>
+    </div>
+
+    <div id="dialogue"><div id="dlgName">トウヤ</div><div id="dlgText"></div><div id="dlgNext">タップ / E で進む</div></div>
+
+    <div id="touch">
+      <div class="tgroup">
+        <div class="tc" id="tcLeft">◀</div>
+        <div class="tc" id="tcRight">▶</div>
+      </div>
+      <div class="tgroup">
+        <div class="tc" id="tcLight">灯す</div>
+        <div class="tc" id="tcJump">跳ぶ</div>
+      </div>
+    </div>
+
+    <div id="overlay"><div id="ovTitle"></div><div id="ovText"></div><button class="tbtn" id="ovBtn" style="width:280px;">もどる</button></div>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================================================================
+   ASH & LANTERN — action stages h-1 / h-2 (production build by nono)
+   Rules live in stage data only; rendering reads the data and never
+   writes it back (terrain standard §1).
+   ================================================================ */
+const W = 1170, H = 658, WORLD_W = 2300;
+const cv = document.getElementById("cv"), ctx = cv.getContext("2d");
+const SAVE_KEY = "ash_lantern_h_save_v1";
+
+/* ---------------- stage data (canonical scenario) ---------------- */
+const STAGES = [
+  {
+    id: "h-1", name: "h-1 灰溝の番屋灯", bg: "assets/ash-h1-ditch-guardlamp.jpg",
+    weather: [ {type:"ash", label:"灰降り", dur:9, drain:1.00, wind:0},
+               {type:"blizzard", label:"吹雪", dur:7, drain:1.65, wind:-115},
+               {type:"calm", label:"凪", dur:6, drain:0.55, wind:0} ],
+    ground: [ {x:0, y:520, w:WORLD_W} ],
+    platforms: [ {x:300, y:438, w:190}, {x:1520, y:462, w:150} ],
+    ashZones: [ {x:880, x2:1330} ],
+    lamp: {x:2165, y:520, label:"番屋灯"},
+    oilJars: [ {x:378, y:438} ],
+    spawn: {x:70, y:520},
+    intro: ["ここから先は、地図に線がない。", "番屋の軒下に、古い油壺の匂いが残っている。"],
+    outro: ["灯った瞬間、足元の灰がすっと沈んだ。", "ただの明かりじゃない。押さえ込みだ。"]
+  },
+  {
+    id: "h-2", name: "h-2 崩落橋の送達灯", bg: "assets/ash-h2-broken-bridge.jpg",
+    weather: [ {type:"blizzard", label:"吹雪", dur:8, drain:1.70, wind:-125},
+               {type:"ash", label:"灰降り", dur:8, drain:1.10, wind:0},
+               {type:"calm", label:"凪", dur:5, drain:0.55, wind:0} ],
+    ground: [ {x:0, y:520, w:1010}, {x:1430, y:520, w:WORLD_W-1430} ],
+    platforms: [ {x:1135, y:592, w:130}, {x:1332, y:548, w:96} ],
+    ashZones: [],
+    lamp: {x:2165, y:520, label:"送達灯"},
+    oilJars: [ {x:1185, y:592} ],
+    spawn: {x:70, y:520},
+    intro: ["橋の向こうが白く切れている。"],
+    outro: ["二つの灯が並んだ。峠の風が、ほんの少しだけ筋を通した。"]
+  }
+];
+
+/* ---------------- save ---------------- */
+function loadSave(){ try { return JSON.parse(localStorage.getItem(SAVE_KEY)) || null; } catch(e){ return null; } }
+function storeSave(s){ try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch(e){} }
+
+/* ---------------- audio (SFX only, created on user gesture) ---------------- */
+let AC = null, windGain = null, windSrc = null;
+function ensureAudio(){
+  if (AC) { if (AC.state === "suspended") AC.resume(); return; }
+  try {
+    AC = new (window.AudioContext || window.webkitAudioContext)();
+    const len = AC.sampleRate * 2, buf = AC.createBuffer(1, len, AC.sampleRate), d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    windSrc = AC.createBufferSource(); windSrc.buffer = buf; windSrc.loop = true;
+    const f = AC.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = 420;
+    windGain = AC.createGain(); windGain.gain.value = 0;
+    windSrc.connect(f); f.connect(windGain); windGain.connect(AC.destination); windSrc.start();
+  } catch(e){ AC = null; }
+}
+function tone(freq, t0, dur, type, vol, slideTo){
+  if (!AC) return;
+  const o = AC.createOscillator(), g = AC.createGain(), t = AC.currentTime + t0;
+  o.type = type || "sine"; o.frequency.setValueAtTime(freq, t);
+  if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t + dur);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.015);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  o.connect(g); g.connect(AC.destination); o.start(t); o.stop(t + dur + 0.05);
+}
+const sfx = {
+  step(){ tone(90 + Math.random()*30, 0, 0.07, "triangle", 0.05); },
+  jump(){ tone(280, 0, 0.16, "sine", 0.08, 430); },
+  land(){ tone(110, 0, 0.08, "triangle", 0.06); },
+  oil(){ tone(660, 0, 0.12, "sine", 0.09); tone(990, 0.09, 0.16, "sine", 0.08); },
+  warn(){ tone(1180, 0, 0.09, "square", 0.035); },
+  light(){ [523.25, 659.25, 783.99].forEach((f, i) => tone(f, i * 0.11, 0.5, "sine", 0.10)); },
+  clear(){ [392, 523.25, 659.25, 783.99].forEach((f, i) => tone(f, i * 0.13, 0.6, "sine", 0.09)); }
+};
+
+/* ---------------- sprite preparation (character blending standard) ----------------
+   §6 fringe: the sheet was keyed with magenta-edge alpha fade in the build tool.
+   §1 scene tint with a floor, §2 feet darkening gradient (0.74 -> 1.0 over 42%). */
+const CELL_W = 200, CELL_H = 240;
+const sheetImg = new Image();
+let frames = [], frameShadows = [];
+function prepareFrames(){
+  frames = []; frameShadows = [];
+  for (let i = 0; i < 13; i++){
+    const c = document.createElement("canvas"); c.width = CELL_W; c.height = CELL_H;
+    const g = c.getContext("2d");
+    g.drawImage(sheetImg, i * CELL_W, 0, CELL_W, CELL_H, 0, 0, CELL_W, CELL_H);
+    // feet darkening (§2): multiply a vertical gradient, feet 0.74 -> head 1.0 at 42% height
+    const grad = g.createLinearGradient(0, CELL_H, 0, CELL_H * 0.58);
+    grad.addColorStop(0, "rgb(189,189,189)"); grad.addColorStop(1, "rgb(255,255,255)");
+    g.globalCompositeOperation = "multiply"; g.fillStyle = grad; g.fillRect(0, 0, CELL_W, CELL_H);
+    // scene tint (§1): cool ash-blue multiply, kept gentle so the character is never lost
+    g.fillStyle = "rgb(226,233,242)"; g.fillRect(0, 0, CELL_W, CELL_H);
+    g.globalCompositeOperation = "source-over";
+    frames.push(c);
+    const s = document.createElement("canvas"); s.width = CELL_W; s.height = CELL_H;
+    const sg = s.getContext("2d");
+    sg.drawImage(c, 0, 0); sg.globalCompositeOperation = "source-in";
+    sg.fillStyle = "rgb(8,10,14)"; sg.fillRect(0, 0, CELL_W, CELL_H);
+    frameShadows.push(s);
+  }
+}
+
+/* ---------------- terrain pre-render (terrain standard §4/§5/§8) ----------------
+   Grid data (platform tops) -> one smooth surface: heights are averaged,
+   edges jittered by pre-rendered noise (<=15% of a cell), the walk surface
+   gets small bumps, side faces larger relief. Top and side are coloured
+   separately (§5). Rendered once to an offscreen canvas (§8). */
+function makeNoiseCanvas(){
+  const n = document.createElement("canvas"); n.width = n.height = 256;
+  const g = n.getContext("2d"), id = g.createImageData(256, 256);
+  for (let i = 0; i < id.data.length; i += 4){
+    const v = 118 + Math.floor(Math.random() * 60);
+    id.data[i] = v; id.data[i+1] = v; id.data[i+2] = v; id.data[i+3] = 255;
+  }
+  g.putImageData(id, 0, 0); return n;
+}
+const noiseCv = makeNoiseCanvas();
+function smoothNoise(x){ // smooth 1D noise from the pre-rendered table
+  const g = noiseCv.getContext("2d");
+  const a = g.getImageData(Math.floor(x) % 256, 40, 1, 1).data[0] / 255;
+  const b = g.getImageData((Math.floor(x) + 1) % 256, 40, 1, 1).data[0] / 255;
+  const t = x - Math.floor(x); return a + (b - a) * (t * t * (3 - 2 * t));
+}
+let terrainCv = null;
+function surfaceY(stage, x){
+  // the rule surface: highest platform/ground top at x (data only)
+  let y = null;
+  for (const p of stage.platforms) if (x >= p.x && x <= p.x + p.w) y = (y === null ? p.y : Math.min(y, p.y));
+  for (const gr of stage.ground) if (x >= gr.x && x <= gr.x + gr.w) y = (y === null ? gr.y : Math.min(y, gr.y));
+  return y;
+}
+function renderTerrain(stage){
+  terrainCv = document.createElement("canvas"); terrainCv.width = WORLD_W; terrainCv.height = H;
+  const g = terrainCv.getContext("2d");
+  const step = 10;
+  // side face first (darker ash-rock), then the top band (snow-ash)
+  for (const pass of ["side", "top"]){
+    g.beginPath();
+    let started = false, prevY = null;
+    for (let x = 0; x <= WORLD_W; x += step){
+      let y = surfaceY(stage, x);
+      if (y === null){ started = false; prevY = null; continue; }
+      // average nearby heights + jitter the edge line (terrain §4)
+      let avg = 0, cnt = 0;
+      for (const dx of [-14, 0, 14]){ const yy = surfaceY(stage, x + dx); if (yy !== null){ avg += yy; cnt++; } }
+      y = avg / cnt;
+      y += (smoothNoise(x * 0.11) - 0.5) * 3;          // small bumps on the walk surface
+      const topY = (pass === "top") ? y : y + 14 + (smoothNoise(x * 0.05 + 90) - 0.5) * 22;
+      if (!started){ g.moveTo(x, topY); started = true; }
+      else g.lineTo(x, topY);
+      prevY = topY;
+    }
+    if (!started) continue;
+    if (pass === "side"){
+      g.lineTo(WORLD_W, H); g.lineTo(0, H); g.closePath();
+      g.fillStyle = "#3A3733"; g.fill();
+      g.globalAlpha = 0.25; g.fillStyle = "#252B33";
+      for (let i = 0; i < 260; i++){
+        const nx = Math.random() * WORLD_W, ny = 480 + Math.random() * 170;
+        g.fillRect(nx, ny, 26 + Math.random() * 60, 3);
+      }
+      g.globalAlpha = 1;
+    } else {
+      g.lineWidth = 13; g.strokeStyle = "#C9CCCE"; g.lineCap = "round"; g.stroke();
+      g.lineWidth = 5; g.strokeStyle = "#D6D8DA"; g.stroke();
+    }
+  }
+  // platform blocks get a visible side under their tops
+  for (const p of stage.platforms){
+    g.fillStyle = "#45413C";
+    g.fillRect(p.x, p.y + 4, p.w, 26);
+    g.fillStyle = "#D6D8DA"; g.fillRect(p.x, p.y - 3, p.w, 7);
+  }
+}
+
+/* ---------------- game state ---------------- */
+let mode = "title"; // title | dialogue | play | lighting | clear | failed
+let stageIdx = 0, stage = null, bgImg = null;
+let player = null, camX = 0, weatherIdx = 0, weatherT = 0, oil = 100, elapsed = 0;
+let dlgLines = [], dlgPos = 0, dlgAfter = null, lightT = 0, warnT = 0, stepT = 0;
+let ashDepth = []; // per 10px column, 0..1 (data; rendering reads it)
+let footprints = [];
+const keys = {};
+let touchState = { left:false, right:false, jump:false, light:false };
+
+function resetAsh(){ ashDepth = new Array(Math.ceil(WORLD_W / 10)).fill(0); footprints = []; }
+function ashAt(x){
+  const zone = stage.ashZones.some(z => x >= z.x && x <= z.x2);
+  if (!zone) return 0;
+  const i = Math.max(0, Math.min(ashDepth.length - 1, Math.floor(x / 10)));
+  return ashDepth[i];
+}
+function startStage(idx, fromContinue){
+  stageIdx = idx; stage = STAGES[idx];
+  bgImg = new Image(); bgImg.src = stage.bg;
+  renderTerrain(stage); resetAsh();
+  player = { x: stage.spawn.x, y: stage.spawn.y, vx: 0, vy: 0, face: 1, onGround: true,
+             anim: 0, frame: 0, lighting: false, stumbleT: 0 };
+  camX = 0; weatherIdx = 0; weatherT = 0; oil = 100; elapsed = 0; warnT = 0;
+  dlgLines = stage.intro.slice(); dlgPos = 0; dlgAfter = "play"; mode = "dialogue";
+  document.getElementById("titleScreen").classList.add("hidden");
+  document.getElementById("overlay").style.display = "none";
+  showDialogue();
+  updateTouchVisibility();
+}
+function showDialogue(){
+  const d = document.getElementById("dialogue");
+  if (mode === "dialogue" && dlgPos < dlgLines.length){
+    d.style.display = "block";
+    document.getElementById("dlgText").textContent = dlgLines[dlgPos];
+  } else d.style.display = "none";
+}
+function advanceDialogue(){
+  if (mode !== "dialogue") return;
+  dlgPos++;
+  if (dlgPos >= dlgLines.length){
+    document.getElementById("dialogue").style.display = "none";
+    if (dlgAfter === "play"){ mode = "play"; }
+    else if (dlgAfter === "next"){ nextStage(); }
+    else if (dlgAfter === "title"){ toTitle(); }
+  } else showDialogue();
+}
+function nextStage(){
+  const save = loadSave() || { unlocked: 1 };
+  if (stageIdx + 1 < STAGES.length){
+    save.unlocked = Math.max(save.unlocked || 1, stageIdx + 2); storeSave(save);
+    startStage(stageIdx + 1);
+  } else {
+    save.unlocked = STAGES.length; save.cleared = true; storeSave(save);
+    showOverlay("第1章の灯がつながった", "灰溝の番屋灯と、崩落橋の送達灯に火が入りました。\n街道の灯は、ただの明かりではありませんでした。", "タイトルへもどる", toTitle);
+  }
+}
+function toTitle(){
+  mode = "title";
+  document.getElementById("overlay").style.display = "none";
+  document.getElementById("dialogue").style.display = "none";
+  const ts = document.getElementById("titleScreen"); ts.classList.remove("hidden");
+  const save = loadSave();
+  document.getElementById("btnContinue").classList.toggle("hidden", !(save && save.unlocked > 1 || save && save.cleared));
+  updateTouchVisibility();
+}
+function showOverlay(title, text, btn, fn){
+  mode = "overlay";
+  document.getElementById("ovTitle").textContent = title;
+  document.getElementById("ovText").textContent = text;
+  const b = document.getElementById("ovBtn"); b.textContent = btn; b.onclick = () => { ensureAudio(); fn(); };
+  document.getElementById("overlay").style.display = "flex";
+  updateTouchVisibility();
+}
+function failStage(reason){
+  showOverlay("灯が消えた", reason + "\nこの面を最初からやり直します。", "もう一度", () => startStage(stageIdx));
+}
+
+/* ---------------- update ---------------- */
+function curWeather(){ return stage.weather[weatherIdx % stage.weather.length]; }
+function update(dt){
+  if (mode !== "play" && mode !== "lighting") return;
+  elapsed += dt;
+  const w = curWeather();
+  weatherT += dt;
+  if (weatherT >= w.dur){ weatherT = 0; weatherIdx = (weatherIdx + 1) % stage.weather.length; }
+  const wNow = curWeather();
+
+  // oil
+  oil -= wNow.drain * dt * (mode === "lighting" ? 0 : 1);
+  if (oil <= 25){ warnT += dt; if (warnT > 2){ warnT = 0; sfx.warn(); } }
+  if (oil <= 0){ oil = 0; failStage("ランタンの油が尽きました。"); return; }
+
+  // ash accumulation (effect + rule data): grows in ashfall, sinks in calm,
+  // and sinks fast near the lit lamp (the discovery of chapter 1)
+  const lampLit = mode === "lighting";
+  for (let i = 0; i < ashDepth.length; i++){
+    const cx = i * 10 + 5;
+    if (!stage.ashZones.some(z => cx >= z.x && cx <= z.x2)) continue;
+    if (wNow.type === "ash") ashDepth[i] = Math.min(1, ashDepth[i] + dt * 0.045);
+    else if (wNow.type === "calm") ashDepth[i] = Math.max(0, ashDepth[i] - dt * 0.02);
+    if (lampLit && Math.abs(cx - stage.lamp.x) < 320) ashDepth[i] = Math.max(0, ashDepth[i] - dt * 0.5);
+  }
+
+  // input
+  const left = keys.ArrowLeft || keys.KeyA || touchState.left;
+  const right = keys.ArrowRight || keys.KeyD || touchState.right;
+  const jumpKey = keys.Space || keys.ArrowUp || keys.KeyW || touchState.jump;
+  const lightKey = keys.KeyE || touchState.light;
+  let move = (right ? 1 : 0) - (left ? 1 : 0);
+  const depth = ashAt(player.x);
+  const speed = 205 * (1 - 0.45 * depth);
+  if (mode === "play"){
+    player.vx = move * speed + (wNow.type === "blizzard" ? wNow.wind : 0);
+    if (move !== 0) player.face = move;
+    if (jumpKey && player.onGround){ player.vy = -645; player.onGround = false; sfx.jump(); }
+    const surfHere = surfaceY(stage, player.x);
+    const groundedNow = player.onGround || (surfHere !== null && Math.abs(player.y - surfHere) < 4);
+    if (lightKey && Math.abs(player.x - stage.lamp.x) < 78 && groundedNow){
+      mode = "lighting"; lightT = 0; sfx.light();
+    }
+  } else {
+    player.vx = 0; lightT += dt;
+    if (lightT > 1.6){
+      dlgLines = stage.outro.slice(); dlgPos = 0; dlgAfter = "next"; mode = "dialogue"; showDialogue();
+    }
+  }
+  if (player.stumbleT > 0) player.stumbleT -= dt;
+  if (wNow.type === "blizzard" && move <= 0 && player.onGround && Math.random() < dt * 0.25) player.stumbleT = 0.5;
+
+  // physics (rules from data: platform/ground tops only)
+  player.vy += 1500 * dt; if (player.vy > 900) player.vy = 900;
+  const prevY = player.y;
+  player.x += player.vx * dt; player.y += player.vy * dt;
+  if (player.x < 16) player.x = 16;
+  if (player.x > WORLD_W - 16) player.x = WORLD_W - 16;
+  let landed = false;
+  if (player.vy >= 0){
+    let best = null;
+    for (const s of stage.ground.concat(stage.platforms)){
+      if (player.x >= s.x - 6 && player.x <= s.x + s.w + 6 && prevY <= s.y + 1 && player.y >= s.y){
+        if (best === null || s.y < best) best = s.y;
+      }
+    }
+    if (best !== null){ if (!player.onGround && player.vy > 260) sfx.land(); player.y = best; player.vy = 0; landed = true; }
+  }
+  player.onGround = landed;
+  if (player.y > H + 120){ // fell into the gorge (h-2)
+    oil -= 10;
+    if (oil <= 0){ oil = 0; failStage("谷へ落ち、油を使い果たしました。"); return; }
+    player.x = Math.max(stage.spawn.x, player.x - 420); player.y = surfaceY(stage, player.x) || stage.spawn.y;
+    player.vy = 0; player.stumbleT = 0.8;
+  }
+  // oil jars
+  for (const j of stage.oilJars){
+    if (!j.taken && Math.abs(player.x - j.x) < 42 && Math.abs(player.y - j.y) < 60){
+      j.taken = true; oil = Math.min(100, oil + 30); sfx.oil();
+    }
+  }
+  // footsteps + footprints in accumulated ash
+  if (player.onGround && Math.abs(player.vx) > 30){
+    stepT += dt;
+    if (stepT > 0.21){ stepT = 0; sfx.step(); }
+    if (depth > 0.25 && Math.random() < dt * 8) footprints.push({ x: player.x, y: player.y, a: 0.5 });
+  }
+  if (footprints.length > 60) footprints.splice(0, footprints.length - 60);
+  for (const f of footprints) f.a -= dt * 0.05;
+  footprints = footprints.filter(f => f.a > 0);
+
+  // animation frame choice (sheet order: idle2 walk4 jump fall light2 brace2 stumble1)
+  player.anim += dt;
+  if (mode === "lighting") player.frame = lightT < 0.8 ? 8 : 9;
+  else if (!player.onGround) player.frame = player.vy < 0 ? 6 : 7;
+  else if (player.stumbleT > 0) player.frame = 12;
+  else if (wNow.type === "blizzard" && move <= 0) player.frame = (Math.floor(player.anim * 2) % 2) + 10;
+  else if (Math.abs(player.vx) > 25) player.frame = 2 + (Math.floor(player.anim * 8) % 4);
+  else player.frame = Math.floor(player.anim * 1.4) % 2;
+
+  // camera
+  const target = Math.max(0, Math.min(WORLD_W - W, player.x - W * 0.42));
+  camX += (target - camX) * Math.min(1, dt * 6);
+
+  if (windGain) windGain.gain.value = wNow.type === "blizzard" ? 0.055 : (wNow.type === "ash" ? 0.012 : 0.0);
+}
+
+/* ---------------- particles (ash / snow) ---------------- */
+const parts = [];
+for (let i = 0; i < 150; i++) parts.push({ x: Math.random() * W, y: Math.random() * H, s: 0.6 + Math.random() * 1.6, o: Math.random() * 6.28 });
+function updateParts(dt){
+  if (!stage) return;
+  const w = curWeather();
+  for (const p of parts){
+    if (w.type === "ash"){ p.y += 26 * p.s * dt; p.x += Math.sin(elapsed * 0.8 + p.o) * 6 * dt; }
+    else if (w.type === "blizzard"){ p.y += 120 * p.s * dt; p.x += w.wind * 2.4 * p.s * dt; }
+    else { p.y += 7 * p.s * dt; }
+    if (p.y > H){ p.y = -4; p.x = Math.random() * (W + 200) - 100; }
+    if (p.x < -10) p.x = W + 6; if (p.x > W + 10) p.x = -6;
+  }
+}
+
+/* ---------------- draw ---------------- */
+function draw(){
+  ctx.clearRect(0, 0, W, H);
+  if (mode === "title" || !stage){
+    ctx.fillStyle = "#252B33"; ctx.fillRect(0, 0, W, H);
+    if (bgImg && bgImg.complete) ctx.drawImage(bgImg, 0, 0, W, H);
+    return;
+  }
+  // backdrop: the painted scene, gently panned (parallax) against the camera
+  if (bgImg && bgImg.complete){
+    const pw = 1520, ph = 855, px = -Math.min(340, camX * 0.16), py = -60;
+    ctx.drawImage(bgImg, px, py, pw, ph);
+  } else { ctx.fillStyle = "#252B33"; ctx.fillRect(0, 0, W, H); }
+  ctx.fillStyle = "rgba(20,23,28,0.18)"; ctx.fillRect(0, 0, W, H);
+
+  const sx = (x) => x - camX;
+  // terrain (pre-rendered)
+  if (terrainCv) ctx.drawImage(terrainCv, camX, 0, W, H, 0, 0, W, H);
+  // accumulated ash on the ground inside ash zones
+  for (const z of stage.ashZones){
+    ctx.fillStyle = "rgba(214,216,218,0.55)";
+    for (let x = z.x; x < z.x2; x += 10){
+      const d = ashDepth[Math.floor(x / 10)] || 0;
+      if (d <= 0.02) continue;
+      const gy = surfaceY(stage, x) || 520;
+      ctx.fillRect(sx(x), gy - 2 - d * 13, 10, 3 + d * 13);
+    }
+  }
+  // footprints
+  for (const f of footprints){
+    ctx.fillStyle = `rgba(37,43,51,${(f.a * 0.5).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(sx(f.x), f.y + 3, 7, 2.4, 0, 0, 6.29); ctx.fill();
+  }
+  // oil jars
+  for (const j of stage.oilJars){
+    if (j.taken) continue;
+    const jx = sx(j.x), jy = j.y;
+    ctx.fillStyle = "#8a6d2f"; ctx.fillRect(jx - 7, jy - 20, 14, 18);
+    ctx.fillStyle = "#E0A526"; ctx.fillRect(jx - 3, jy - 25, 6, 6);
+    ctx.fillStyle = "rgba(224,165,38,0.85)"; ctx.fillRect(jx - 2, jy - 14, 4, 6);
+  }
+  // goal lamp post (foreground, game object)
+  const lx = sx(stage.lamp.x), ly = stage.lamp.y, lit = (mode === "lighting" || mode === "dialogue" && dlgAfter === "next");
+  ctx.strokeStyle = "#2B2A29"; ctx.lineWidth = 7;
+  ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly - 128); ctx.lineTo(lx + 20, ly - 128); ctx.stroke();
+  ctx.fillStyle = "#2B2A29"; ctx.fillRect(lx + 12, ly - 126, 17, 24);
+  if (lit){
+    const fl = 0.85 + Math.sin(elapsed * 9) * 0.15;
+    const grd = ctx.createRadialGradient(lx + 20, ly - 114, 4, lx + 20, ly - 114, 120 * fl);
+    grd.addColorStop(0, "rgba(224,165,38,0.55)"); grd.addColorStop(1, "rgba(224,165,38,0)");
+    ctx.fillStyle = grd; ctx.fillRect(lx - 110, ly - 240, 260, 260);
+    ctx.fillStyle = "#E0A526"; ctx.fillRect(lx + 15, ly - 122, 11, 16);
+  } else {
+    ctx.fillStyle = "rgba(120,128,136,0.6)"; ctx.fillRect(lx + 15, ly - 122, 11, 16);
+    if (mode === "play" && Math.abs(player.x - stage.lamp.x) < 78){
+      ctx.fillStyle = "#F2EBE0"; ctx.font = "15px sans-serif"; ctx.textAlign = "center";
+      ctx.fillText("E / 灯す", lx + 10, ly - 150);
+    }
+  }
+  // ---- player (blending standard §2 contact shadow, §3 shape shadow, §1 tint baked in) ----
+  if (player && frames.length){
+    const px = sx(player.x), py = player.y;
+    const airH = Math.max(0, (surfaceY(stage, player.x) || player.y) - player.y);
+    const shrink = Math.max(0.45, 1 - airH / 320);
+    ctx.fillStyle = "rgba(10,12,16,0.42)";
+    ctx.beginPath(); ctx.ellipse(px, py + 5, 30 * shrink, 6.5 * shrink, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = "rgba(10,12,16,0.20)";
+    ctx.beginPath(); ctx.ellipse(px, py + 6, 52 * shrink, 10 * shrink, 0, 0, 6.29); ctx.fill();
+    const fr = frames[player.frame], sh = frameShadows[player.frame];
+    const dw = 92, dh = 110, dx = px - dw / 2, dy = py - dh + 6;
+    // shape shadow: the silhouette laid on the ground, away from the sky light
+    ctx.save(); ctx.globalAlpha = 0.20 * shrink;
+    ctx.translate(px, py + 4); ctx.transform(1, 0, -0.55, 0.36, 0, 0);
+    if (player.face < 0) ctx.scale(-1, 1);
+    ctx.drawImage(sh, -dw / 2, -dh, dw, dh); ctx.restore();
+    // lantern glow
+    const gx = px + player.face * 20, gy = dy + 52;
+    const flick = 0.9 + Math.sin(elapsed * 11) * 0.1;
+    const gg = ctx.createRadialGradient(gx, gy, 3, gx, gy, 74 * flick);
+    gg.addColorStop(0, "rgba(224,165,38,0.34)"); gg.addColorStop(1, "rgba(224,165,38,0)");
+    ctx.fillStyle = gg; ctx.fillRect(gx - 90, gy - 90, 180, 180);
+    // body
+    ctx.save();
+    if (player.face < 0){ ctx.translate(px, 0); ctx.scale(-1, 1); ctx.translate(-px, 0); }
+    ctx.drawImage(fr, dx, dy, dw, dh);
+    ctx.restore();
+  }
+  // particles
+  const w = curWeather();
+  ctx.fillStyle = w.type === "calm" ? "rgba(214,216,218,0.35)" : "rgba(214,216,218,0.75)";
+  for (const p of parts){ ctx.fillRect(p.x, p.y, p.s + 0.7, p.s + 0.7); }
+  if (w.type === "blizzard"){
+    ctx.fillStyle = "rgba(214,216,218,0.10)";
+    for (let i = 0; i < 7; i++){
+      const yy = (elapsed * 260 + i * 97) % H;
+      ctx.fillRect(0, yy, W, 2);
+    }
+  }
+  drawHUD();
+}
+function drawHUD(){
+  if (!stage || mode === "title") return;
+  const w = curWeather();
+  // oil
+  ctx.fillStyle = "rgba(20,23,28,0.72)"; ctx.fillRect(18, 16, 252, 40);
+  ctx.fillStyle = "#F2EBE0"; ctx.font = "13px sans-serif"; ctx.textAlign = "left";
+  ctx.fillText("OIL", 28, 33);
+  ctx.fillStyle = "#45413C"; ctx.fillRect(28, 40, 200, 9);
+  ctx.fillStyle = oil <= 25 ? "#D95B30" : "#E0A526"; ctx.fillRect(28, 40, 200 * Math.max(0, oil) / 100, 9);
+  ctx.fillText(Math.round(Math.max(0, oil)) + "%", 234, 49);
+  // weather + forecast bar
+  ctx.fillStyle = "rgba(20,23,28,0.72)"; ctx.fillRect(W - 252, 16, 234, 40);
+  ctx.fillStyle = "#F2EBE0"; ctx.font = "14px sans-serif"; ctx.textAlign = "right";
+  ctx.fillText("天候 " + w.label, W - 28, 34);
+  const remain = 1 - weatherT / w.dur;
+  ctx.fillStyle = "#45413C"; ctx.fillRect(W - 228, 40, 200, 7);
+  ctx.fillStyle = "#7A7F85"; ctx.fillRect(W - 228, 40, 200 * remain, 7);
+  // stage name + state line (<= 50 chars)
+  ctx.textAlign = "center"; ctx.font = "14px sans-serif"; ctx.fillStyle = "rgba(242,235,224,0.9)";
+  ctx.fillText(stage.name, W / 2, 34);
+  ctx.font = "13px sans-serif"; ctx.fillStyle = "rgba(214,216,218,0.85)";
+  let state = "";
+  if (mode === "play"){
+    state = Math.abs(player.x - stage.lamp.x) < 78 ? "街灯の前です。灯すことができます。" :
+            (stage.ashZones.some(z => player.x >= z.x && player.x <= z.x2) ? "灰が深く、足が重くなっています。" : "街灯へ種火を運んでいます。");
+  } else if (mode === "lighting") state = "種火を移しています。";
+  if (state) ctx.fillText(state, W / 2, 54);
+}
+
+/* ---------------- main loop ---------------- */
+let lastT = 0;
+function loop(t){
+  requestAnimationFrame(loop);
+  const dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
+  if (stage && (mode === "play" || mode === "lighting" || mode === "dialogue")){ update(dt); updateParts(dt); }
+  draw();
+}
+requestAnimationFrame(loop);
+
+/* ---------------- input ---------------- */
+window.addEventListener("keydown", (e) => {
+  keys[e.code] = true;
+  if (["Space","ArrowUp","ArrowDown","ArrowLeft","ArrowRight"].includes(e.code)) e.preventDefault();
+  ensureAudio();
+  if (e.code === "KeyE" || e.code === "Space" || e.code === "Enter") advanceDialogue();
+});
+window.addEventListener("keyup", (e) => { keys[e.code] = false; });
+document.getElementById("dialogue").addEventListener("pointerdown", () => { ensureAudio(); advanceDialogue(); });
+cv.addEventListener("pointerdown", () => { ensureAudio(); if (mode === "dialogue") advanceDialogue(); });
+
+function bindTouch(id, prop){
+  const el = document.getElementById(id);
+  const on = (e) => { e.preventDefault(); ensureAudio(); touchState[prop] = true; el.classList.add("on"); if (mode === "dialogue") advanceDialogue(); };
+  const off = (e) => { e.preventDefault(); touchState[prop] = false; el.classList.remove("on"); };
+  el.addEventListener("pointerdown", on); el.addEventListener("pointerup", off);
+  el.addEventListener("pointerleave", off); el.addEventListener("pointercancel", off);
+}
+bindTouch("tcLeft", "left"); bindTouch("tcRight", "right");
+bindTouch("tcJump", "jump"); bindTouch("tcLight", "light");
+function updateTouchVisibility(){
+  const isTouch = window.matchMedia("(pointer: coarse)").matches;
+  document.getElementById("touch").style.display = (isTouch && (mode === "play" || mode === "lighting")) ? "flex" : "none";
+}
+
+/* ---------------- title buttons (standard v1.2) ---------------- */
+document.getElementById("btnNew").addEventListener("click", () => {
+  ensureAudio();
+  const save = loadSave();
+  if (save && (save.unlocked > 1 || save.cleared)){
+    let n = 0;
+    const ask = () => {
+      n++;
+      if (n <= 3){ if (confirm("セーブデータが消えます。はじめから遊びますか？（確認 " + n + " / 3）")) ask(); else return; }
+      else { localStorage.removeItem(SAVE_KEY); startStage(0); }
+    };
+    ask();
+  } else startStage(0);
+});
+document.getElementById("btnContinue").addEventListener("click", () => {
+  ensureAudio();
+  const save = loadSave();
+  startStage(save && save.cleared ? STAGES.length - 1 : ((save && save.unlocked || 1) - 1));
+});
+
+/* ---------------- layout: fit stage to window, keep 1170x658 aspect ---------------- */
+function fit(){
+  const st = document.getElementById("stage");
+  const scale = Math.min(window.innerWidth / W, window.innerHeight / H);
+  st.style.width = (W * scale) + "px"; st.style.height = (H * scale) + "px";
+}
+window.addEventListener("resize", fit); fit();
+
+/* ---------------- boot ---------------- */
+sheetImg.onload = () => { prepareFrames(); };
+sheetImg.src = "assets/touya-sheet.png";
+stage = STAGES[0]; bgImg = new Image(); bgImg.src = stage.bg; // title backdrop
+toTitle();
+</script>
+</body>
+</html>
