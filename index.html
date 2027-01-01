@@ -781,16 +781,19 @@ const Sound = (() => {
     if (KEYS[k]) { e.preventDefault(); if (!e.repeat) { held.set(k, KEYS[k]); queue = [KEYS[k]]; } } else if (!e.repeat && k === 'c') Engine.cairn(S); else if (k === ' ' || k === 'e') { e.preventDefault(); if (!e.repeat) Engine.spark(S); }
   });
   addEventListener('keyup', e => held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)); addEventListener('blur', () => { held.clear(); ptr = null; setPad(null); });
-  /* 左下のスティック。pad は歩く向きの候補（倒した向き、ふさがっていれば斜めのもう片方） */
+  /* 左下のスティック。pad は歩く向き（上下左右の1つ）。ふさがっていれば進まない */
   const P = $('pad'), K = $('knob'), ARW = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }; let pid = null;
   const setPad = (c, x = 0, y = 0) => { pad = c; if (!c && !x && !y) pid = null; P.classList.toggle('hold', pid !== null); K.style.setProperty('--x', x + 'px'); K.style.setProperty('--y', y + 'px'); for (const k in ARW) P.querySelector('.' + k).classList.toggle('on', !!c && c[0][0] === ARW[k][0] && c[0][1] === ARW[k][1]); };
   const tilt = e => {
     const r = P.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2, d = Math.hypot(x, y), m = r.width * .30, f = d > m ? m / d : 1;
     if (d < r.width * .09) return setPad(null, x * f || .01, y * f);
-    /* 斜めで向きがばたつかないよう、今の向きを少し優先する */
-    const wasX = pad && pad[0][0] !== 0, wasY = pad && pad[0][1] !== 0, ax = Math.abs(x) * (wasX ? 1.25 : 1), ay = Math.abs(y) * (wasY ? 1.25 : 1), h = [Math.sign(x), 0], v = [0, Math.sign(y)];
-    const c = ax >= ay ? (Math.abs(y) > d * .38 ? [h, v] : [h]) : (Math.abs(x) > d * .38 ? [v, h] : [v]);
-    if (!pad || pad[0][0] !== c[0][0] || pad[0][1] !== c[0][1]) queue = c; setPad(c, x * f, y * f);
+    /* 上下左右だけ。斜めは受け付けない：はっきり片方に寄るまで、今の向き（なければ止まったまま）を保つ */
+    const ax = Math.abs(x), ay = Math.abs(y), now = pad && pad[0];
+    const dir = now && (now[0] ? ay <= ax * 1.25 : ax <= ay * 1.25) ? (now[0] ? (x ? [Math.sign(x), 0] : now) : (y ? [0, Math.sign(y)] : now)) : ax >= ay * 1.25 ? [Math.sign(x), 0] : ay >= ax * 1.25 ? [0, Math.sign(y)] : null;
+    if (!dir) return setPad(null, .01, 0);
+    /* つまみも十字の線の上だけを動く */
+    const len = Math.min(m, dir[0] ? ax : ay);
+    if (!now || now[0] !== dir[0] || now[1] !== dir[1]) queue = [dir]; setPad([dir], dir[0] * len, dir[1] * len);
   };
   P.addEventListener('pointerdown', e => { if (pid !== null || mode !== 'run') return; pid = e.pointerId; try { P.setPointerCapture(pid); } catch (x) { } tilt(e); });
   P.addEventListener('pointermove', e => { if (e.pointerId === pid) tilt(e); });
