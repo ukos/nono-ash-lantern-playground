@@ -65,9 +65,12 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
 #map{position:absolute;left:calc(var(--sl) + 10px);top:10px;border-radius:10px;background:rgba(23,28,34,.78);box-shadow:0 0 0 1px rgba(214,216,218,.22);pointer-events:none}
 #msg{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);max-width:calc(100% - 24px);width:max-content;padding:8px 16px;border-radius:18px;background:rgba(27,32,38,.9);box-shadow:0 0 0 1px rgba(214,216,218,.2);font-size:14px;font-weight:600;text-align:center;opacity:0;transition:opacity .25s;pointer-events:none;text-wrap:balance}#msg.on{opacity:1}
 .ctl{position:relative;z-index:3;display:flex;justify-content:space-between;align-items:center;padding:12px calc(var(--sr) + 22px) calc(var(--sb) + 16px) calc(var(--sl) + 18px);background:#1f252d;touch-action:none}
-#pad{flex:none;position:relative;width:168px;height:168px;border-radius:50%;background:radial-gradient(circle,#343e49,#29313a 70%);box-shadow:inset 0 0 0 1.5px rgba(214,216,218,.22),0 4px 14px #0006;touch-action:none}
-#pad i{position:absolute;width:56px;height:56px;display:grid;place-items:center;border-radius:20px}#pad i:before{content:"";border:10px solid transparent;border-bottom:15px solid var(--ivory);border-top:0}
-#pad .u{left:56px;top:3px}#pad .d{left:56px;bottom:3px;transform:rotate(180deg)}#pad .l{left:3px;top:56px;transform:rotate(-90deg)}#pad .r{right:3px;top:56px;transform:rotate(90deg)}#pad i.on{background:rgba(224,165,38,.32)}#pad i.on:before{border-bottom-color:var(--amber)}
+#pad{--d:168px;flex:none;position:relative;width:var(--d);height:var(--d);border-radius:50%;background:radial-gradient(circle,#1b2128 30%,#29313a 72%);box-shadow:inset 0 0 0 2px rgba(214,216,218,.26),inset 0 6px 18px #0007,0 4px 14px #0006;touch-action:none;cursor:grab}
+#pad:before{content:"";position:absolute;inset:-14px;border-radius:50%}
+#pad i{position:absolute;left:50%;top:50%;width:0;height:0;margin:-5px 0 0 -7px;border:7px solid transparent;border-bottom:10px solid rgba(242,235,224,.42);border-top:0;transform:rotate(var(--r)) translateY(calc(var(--d)*-.43));pointer-events:none}
+#pad .u{--r:0deg}#pad .r{--r:90deg}#pad .d{--r:180deg}#pad .l{--r:270deg}#pad i.on{border-bottom-color:var(--amber);filter:drop-shadow(0 0 6px var(--amber))}
+#knob{position:absolute;left:50%;top:50%;width:calc(var(--d)*.44);height:calc(var(--d)*.44);margin:calc(var(--d)*-.22) 0 0 calc(var(--d)*-.22);border-radius:50%;background:radial-gradient(circle at 38% 30%,#FFF9EE,#F2EBE0 42%,#b9b1a4);box-shadow:0 5px 14px #000a,inset 0 0 0 2px rgba(255,255,255,.35);transform:translate(var(--x,0px),var(--y,0px));transition:transform .12s ease-out;pointer-events:none}
+#pad.hold{cursor:grabbing}#pad.hold #knob{transition:none;background:radial-gradient(circle at 38% 30%,#FFF3D2,#F0C566 50%,#C98A1E)}
 .acts{display:flex;gap:14px;align-items:flex-end}.act{position:relative;width:78px;height:78px;border-radius:50%;font-weight:700;font-size:15px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;line-height:1.2;touch-action:none}.act svg{width:28px;height:28px}
 #bCairn{background:radial-gradient(circle at 40% 32%,#2f8b96,#1F6E78 60%,#175660);box-shadow:inset 0 0 0 2px rgba(214,240,242,.35),0 4px 14px #0007}#bSpark{background:radial-gradient(circle at 40% 32%,#EE7C50,#D95B30 60%,#b04420);box-shadow:inset 0 0 0 2px rgba(255,220,200,.4),0 4px 14px #0007;margin-bottom:36px}
 .act.hot{animation:ho .7s infinite alternate}@keyframes ho{to{box-shadow:inset 0 0 0 2px #fff6,0 0 24px 5px var(--amber)}}.act:active{filter:brightness(1.2);transform:scale(.95)}.act.off{opacity:.45}
@@ -88,12 +91,11 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
  .hud{position:absolute;left:0;right:0;top:0;grid-template-columns:minmax(150px,1.1fr) minmax(210px,1.4fr) auto 44px;align-items:center;gap:14px;padding-top:calc(var(--st) + 7px);padding-bottom:7px;background:linear-gradient(rgba(23,28,34,.92),rgba(23,28,34,.66))}.inv{grid-column:auto}#pause{grid-row:auto;grid-column:4;order:9}
  #map{top:calc(var(--st) + 68px)}#msg{bottom:calc(var(--sb) + 14px);max-width:calc(100% - 480px);min-width:200px}
  .ctl{position:absolute;left:0;right:0;bottom:0;background:none;pointer-events:none;align-items:flex-end}.ctl>*{pointer-events:auto}.acts{pointer-events:none}.acts>*{pointer-events:auto}#pad{opacity:.9}}
-@media (orientation:landscape) and (min-height:600px){.ctl{padding-bottom:calc(var(--sb) + 28px);padding-left:calc(var(--sl) + 28px);padding-right:calc(var(--sr) + 32px)}#pad{width:192px;height:192px}#pad .u,#pad .d{left:68px}#pad .l,#pad .r{top:68px}.act{width:92px;height:92px;font-size:16px}#map{top:calc(var(--st) + 72px)}}
-@media (orientation:landscape) and (max-height:500px){.hud{gap:10px;font-size:12px}.inv{gap:8px;font-size:12px}.inv em{display:none}#pad{width:150px;height:150px}#pad .u,#pad .d{left:47px}#pad .l,#pad .r{top:47px}.act{width:70px;height:70px}.ctl{padding-bottom:calc(var(--sb) + 10px)}.card{max-width:520px;padding:16px 20px}.card p{margin:4px 0 10px}.res{margin:4px 0 10px}.res li{padding:5px 0}.card .stack.two{flex-direction:row}}
-@media (orientation:portrait) and (min-width:600px){.ctl{padding-left:60px;padding-right:60px}#pad{width:192px;height:192px}#pad .u,#pad .d{left:68px}#pad .l,#pad .r{top:68px}.act{width:96px;height:96px;font-size:17px}.hud{font-size:16px}}
-@media (orientation:portrait) and (max-height:700px){#pad{width:148px;height:148px}#pad .u,#pad .d{left:46px}#pad .l,#pad .r{top:46px}.act{width:72px;height:72px}.ctl{padding-top:8px;padding-bottom:calc(var(--sb) + 10px)}#bSpark{margin-bottom:26px}}
+@media (orientation:landscape) and (min-height:600px){.ctl{padding-bottom:calc(var(--sb) + 28px);padding-left:calc(var(--sl) + 28px);padding-right:calc(var(--sr) + 32px)}#pad{--d:192px}.act{width:92px;height:92px;font-size:16px}#map{top:calc(var(--st) + 72px)}}
+@media (orientation:landscape) and (max-height:500px){.hud{gap:10px;font-size:12px}.inv{gap:8px;font-size:12px}.inv em{display:none}#pad{--d:150px}.act{width:70px;height:70px}.ctl{padding-bottom:calc(var(--sb) + 10px)}.card{max-width:520px;padding:16px 20px}.card p{margin:4px 0 10px}.res{margin:4px 0 10px}.res li{padding:5px 0}.card .stack.two{flex-direction:row}}
+@media (orientation:portrait) and (min-width:600px){.ctl{padding-left:60px;padding-right:60px}#pad{--d:192px}.act{width:96px;height:96px;font-size:17px}.hud{font-size:16px}}
+@media (orientation:portrait) and (max-height:700px){#pad{--d:148px}.act{width:72px;height:72px}.ctl{padding-top:8px;padding-bottom:calc(var(--sb) + 10px)}#bSpark{margin-bottom:26px}}
 @media (orientation:portrait) and (max-width:350px){.act{width:64px;height:64px;font-size:13px}.acts{gap:10px}.ctl{padding-left:calc(var(--sl) + 10px);padding-right:calc(var(--sr) + 12px)}}
-@media (hover:hover) and (pointer:fine){#pad{visibility:hidden}.ctl{pointer-events:none}.act{pointer-events:auto}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
@@ -111,7 +113,7 @@ button:focus-visible{outline:3px solid var(--amber);outline-offset:3px}
     <div class="inv"><span><em>街灯</em><span class="pips" id="pLamp"></span></span><span><em>郵便嚢</em><span class="pips bag" id="pBag"></span></span><span id="clock">0:00</span></div>
   </div>
   <div class="field"><canvas id="cv"></canvas><canvas id="map"></canvas><div id="msg" role="status"></div></div>
-  <div class="ctl"><div id="pad" aria-label="移動"><i class="u"></i><i class="l"></i><i class="r"></i><i class="d"></i></div>
+  <div class="ctl"><div id="pad" aria-label="移動スティック"><i class="u"></i><i class="l"></i><i class="r"></i><i class="d"></i><b id="knob"></b></div>
     <div class="acts"><button class="act" id="bCairn"><svg viewBox="0 0 28 28" fill="#F2EBE0" aria-hidden="true"><ellipse cx="14" cy="23" rx="10" ry="4"/><ellipse cx="14" cy="15.5" rx="7" ry="3.2"/><ellipse cx="14" cy="9" rx="4.4" ry="2.6"/><path d="M14 1h9l-3 2.500 3 2.500h-9z" fill="#E0A526"/></svg>道標<b id="nCairn">3</b></button>
     <button class="act" id="bSpark"><svg viewBox="0 0 22 26" aria-hidden="true"><path d="M11 1c1 5 8 8 8 15a8 8 0 0 1-16 0c0-4 3-5 4-9 2 1 3 3 3 5 2-3 2-7 1-11z" fill="#F2EBE0"/><path d="M11 13c1 3 4 4 4 7a4 4 0 0 1-8 0c0-3 3-4 4-7z" fill="#E0A526"/></svg>種火</button></div></div>
   <div class="veil" id="veil"><div class="card" id="card"></div></div>
@@ -782,7 +784,7 @@ const Sound = (() => {
   }
   /* ---- 面の開始 ---- */
   function begin(i, snap) {
-    stage = i; const c = CARTS[i], x = EXTRAS[c.id]; S = Engine.create(c, x, snap); held.clear(); queue = null; ptr = null; pad = null;
+    stage = i; const c = CARTS[i], x = EXTRAS[c.id]; S = Engine.create(c, x, snap); held.clear(); queue = null; ptr = null; setPad(null);
     show('game'); mode = 'card'; if (glOK) { Render.load(S); Render.resize(); } buildHud(); hud(true); msg('');
     if (snap) { closeCard(); mode = 'run'; msg('分館ポストから再出発'); return; }
     const k = card(`<div class="eye">STAGE ${String(i + 1).padStart(2, '0')}</div><h2>${c.name.replace(/^STAGE \d+: /, '')}</h2><p>${x.mission}</p><div class="cyc">${c.weatherSchedule.map(w => `<div class="${w.type}" style="flex:${w.dur}">${w.label}<br>${w.dur}秒</div>`).join('')}</div>`);
@@ -858,16 +860,27 @@ const Sound = (() => {
     if (KEYS[k]) { e.preventDefault(); if (!e.repeat) { held.set(k, KEYS[k]); queue = [KEYS[k]]; } } else if (!e.repeat && k === 'c') Engine.cairn(S); else if (k === ' ' || k === 'e') { e.preventDefault(); if (!e.repeat) Engine.spark(S); }
   });
   addEventListener('keyup', e => held.delete(e.key.length === 1 ? e.key.toLowerCase() : e.key)); addEventListener('blur', () => { held.clear(); ptr = null; setPad(null); });
-  const setPad = d => { pad = d; const m = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }; for (const k in m) $('pad').querySelector('.' + k).classList.toggle('on', !!d && d[0] === m[k][0] && d[1] === m[k][1]); };
-  const P = $('pad'); let pid = null; const pdir = e => { const r = P.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2; if (Math.hypot(x, y) < 14) return; const d = Math.abs(x) > Math.abs(y) ? [Math.sign(x), 0] : [0, Math.sign(y)]; if (!pad || pad[0] !== d[0] || pad[1] !== d[1]) { setPad(d); queue = [d]; } };
-  P.addEventListener('pointerdown', e => { pid = e.pointerId; try { P.setPointerCapture(pid); } catch (x) { } pdir(e); }); P.addEventListener('pointermove', e => { if (e.pointerId === pid) pdir(e); }); for (const t of ['pointerup', 'pointercancel']) P.addEventListener(t, e => { if (e.pointerId === pid) { pid = null; setPad(null); } });
+  /* 左下のスティック。pad は歩く向きの候補（倒した向き、ふさがっていれば斜めのもう片方） */
+  const P = $('pad'), K = $('knob'), ARW = { u: [0, -1], d: [0, 1], l: [-1, 0], r: [1, 0] }; let pid = null;
+  const setPad = (c, x = 0, y = 0) => { pad = c; if (!c && !x && !y) pid = null; P.classList.toggle('hold', pid !== null); K.style.setProperty('--x', x + 'px'); K.style.setProperty('--y', y + 'px'); for (const k in ARW) P.querySelector('.' + k).classList.toggle('on', !!c && c[0][0] === ARW[k][0] && c[0][1] === ARW[k][1]); };
+  const tilt = e => {
+    const r = P.getBoundingClientRect(), x = e.clientX - r.left - r.width / 2, y = e.clientY - r.top - r.height / 2, d = Math.hypot(x, y), m = r.width * .30, f = d > m ? m / d : 1;
+    if (d < r.width * .09) return setPad(null, x * f || .01, y * f);
+    /* 斜めで向きがばたつかないよう、今の向きを少し優先する */
+    const wasX = pad && pad[0][0] !== 0, wasY = pad && pad[0][1] !== 0, ax = Math.abs(x) * (wasX ? 1.25 : 1), ay = Math.abs(y) * (wasY ? 1.25 : 1), h = [Math.sign(x), 0], v = [0, Math.sign(y)];
+    const c = ax >= ay ? (Math.abs(y) > d * .38 ? [h, v] : [h]) : (Math.abs(x) > d * .38 ? [v, h] : [v]);
+    if (!pad || pad[0][0] !== c[0][0] || pad[0][1] !== c[0][1]) queue = c; setPad(c, x * f, y * f);
+  };
+  P.addEventListener('pointerdown', e => { if (pid !== null || mode !== 'run') return; pid = e.pointerId; try { P.setPointerCapture(pid); } catch (x) { } tilt(e); });
+  P.addEventListener('pointermove', e => { if (e.pointerId === pid) tilt(e); });
+  for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) P.addEventListener(t, e => { if (e.pointerId === pid) setPad(null); });
   /* 画面をさわった方へ歩く。ふさがっていれば、もう片方の向きを試す */
   const aim = p => { const [x, z] = Render.toTile(p.x, p.y), dx = x - S.x - .5, dz = z - S.y - .5; if (Math.abs(dx) < .5 && Math.abs(dz) < .5) return null; const a = [Math.sign(dx), 0], b = [0, Math.sign(dz)]; return Math.abs(dx) >= Math.abs(dz) ? (Math.abs(dz) > .5 ? [a, b] : [a]) : (Math.abs(dx) > .5 ? [b, a] : [b]); };
   const cv = $('cv'), pos = e => { const r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, id: e.pointerId }; };
   cv.addEventListener('pointerdown', e => { if (mode !== 'run') return; ptr = pos(e); queue = aim(ptr); try { cv.setPointerCapture(e.pointerId); } catch (x) { } }); cv.addEventListener('pointermove', e => { if (ptr && e.pointerId === ptr.id) ptr = pos(e); }); for (const t of ['pointerup', 'pointercancel']) cv.addEventListener(t, e => { if (ptr && e.pointerId === ptr.id) ptr = null; });
   for (const [id, f] of [['bCairn', 'cairn'], ['bSpark', 'spark']]) { $(id).addEventListener('pointerdown', e => { e.preventDefault(); if (mode === 'run') Engine[f](S); }); $(id).addEventListener('click', e => { if (e.detail === 0 && mode === 'run') Engine[f](S); }); }
   document.addEventListener('contextmenu', e => e.preventDefault()); document.addEventListener('gesturestart', e => e.preventDefault()); document.addEventListener('dblclick', e => e.preventDefault());
-  function steer() { if (S.moving) return; const k = [...held.values()].pop(), c = queue || (pad && [pad]) || (k && [k]) || (ptr && aim(ptr)); queue = null; if (c) for (const d of c) if (Engine.move(S, ...d)) break; }
+  function steer() { if (S.moving) return; const k = [...held.values()].pop(), c = queue || pad || (k && [k]) || (ptr && aim(ptr)); queue = null; if (c) for (const d of c) if (Engine.move(S, ...d)) break; }
   $('tNew').onclick = () => askNew(); $('tCont').onclick = () => show('route'); $('rBack').onclick = () => show('title'); $('rSfx').onclick = () => { toggleSfx(); drawRoute(); }; $('pause').onclick = pause;
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 
