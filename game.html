@@ -29,19 +29,18 @@
   #dlgText { font-size:17px; line-height:1.65; }
   #dlgNext { text-align:right; font-size:12px; color:#7A7F85; }
   /* ---------- touch controls: same form as the puzzle stages ----------
-     right-bottom cluster; action row above a 44px dpad (layout standard:
-     one control language across the whole title) */
-  #touch { position:absolute; right:12px; bottom:12px; display:none; pointer-events:none; }
-  .controls-right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
-  .act-row { display:flex; gap:6px; }
-  .tc { pointer-events:auto; display:flex; align-items:center; justify-content:center; cursor:pointer; }
-  .act-row .tc { min-width:88px; height:40px; padding:0 14px; border-radius:6px; font-size:15px;
-    background:rgba(224,165,38,.92); color:#2B2A29; border:1px solid rgba(43,42,41,.5); font-weight:700; }
-  .dpad { display:grid; grid-template-columns:44px 44px 44px; grid-template-rows:44px 44px; gap:4px; opacity:.92; }
-  .dpad .tc { width:44px; height:44px; border-radius:6px; font-size:16px;
-    background:rgba(242,235,224,.88); color:#2B2A29; border:1px solid rgba(43,42,41,.35); }
-  .dpad .tc.empty { visibility:hidden; }
-  .tc.on { background:rgba(31,110,120,.9) !important; color:#F2EBE0 !important; }
+     a stick for movement (bottom-left) and round action buttons
+     (bottom-right). The jump button is its own button and stays. */
+  #touch { position:absolute; inset:auto 0 0 0; display:none; pointer-events:none; }
+  #stick { position:absolute; left:18px; bottom:16px; width:116px; height:116px; border-radius:50%;
+    border:1.5px solid rgba(242,235,224,.5); background:rgba(20,23,28,.42); pointer-events:auto; touch-action:none; }
+  #knob { position:absolute; left:50%; top:50%; width:52px; height:52px; border-radius:50%;
+    background:rgba(242,235,224,.85); border:1px solid rgba(43,42,41,.4);
+    transform:translate(-50%,-50%); pointer-events:none; }
+  .btns-right { position:absolute; right:16px; bottom:16px; display:flex; gap:12px; pointer-events:none; }
+  .tc { pointer-events:auto; width:64px; height:64px; border-radius:50%; border:1px solid rgba(242,235,224,.45);
+    background:rgba(20,23,28,.55); color:#F2EBE0; font-size:15px; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .tc.on { background:rgba(224,165,38,.65); }
   /* ---------- generic overlay ---------- */
   #overlay { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
     background:rgba(20,23,28,.78); flex-direction:column; text-align:center; padding:20px; box-sizing:border-box; }
@@ -67,18 +66,10 @@
     <div id="dialogue"><div id="dlgName">トウヤ</div><div id="dlgText"></div><div id="dlgNext">タップ / E で進む</div></div>
 
     <div id="touch">
-      <div class="controls-right">
-        <div class="act-row">
-          <div class="tc" id="tcLight">灯す</div>
-        </div>
-        <div class="dpad">
-          <div class="tc empty"></div>
-          <div class="tc" id="tcJump">▲</div>
-          <div class="tc empty"></div>
-          <div class="tc" id="tcLeft">◀</div>
-          <div class="tc empty"></div>
-          <div class="tc" id="tcRight">▶</div>
-        </div>
+      <div id="stick"><div id="knob"></div></div>
+      <div class="btns-right">
+        <div class="tc" id="tcLight">灯す</div>
+        <div class="tc" id="tcJump">跳ぶ</div>
       </div>
     </div>
 
@@ -707,8 +698,25 @@ function bindTouch(id, prop){
   el.addEventListener("pointerdown", on); el.addEventListener("pointerup", off);
   el.addEventListener("pointerleave", off); el.addEventListener("pointercancel", off);
 }
-bindTouch("tcLeft", "left"); bindTouch("tcRight", "right");
 bindTouch("tcJump", "jump"); bindTouch("tcLight", "light");
+/* movement stick: horizontal tilt drives left/right, like the puzzle stages */
+(function(){
+  const stick = document.getElementById("stick"), knob = document.getElementById("knob");
+  let pid = null;
+  const setKnob = (dx) => { knob.style.transform = `translate(calc(-50% + ${dx}px), -50%)`; };
+  const apply = (clientX) => {
+    const r = stick.getBoundingClientRect();
+    let dx = clientX - (r.left + r.width / 2);
+    dx = Math.max(-36, Math.min(36, dx));
+    setKnob(dx);
+    touchState.left = dx < -11; touchState.right = dx > 11;
+  };
+  const reset = () => { pid = null; touchState.left = false; touchState.right = false; setKnob(0); };
+  stick.addEventListener("pointerdown", (e) => { e.preventDefault(); ensureAudio(); pid = e.pointerId; stick.setPointerCapture(pid); apply(e.clientX); if (mode === "dialogue") advanceDialogue(); });
+  stick.addEventListener("pointermove", (e) => { if (e.pointerId === pid) apply(e.clientX); });
+  stick.addEventListener("pointerup", (e) => { if (e.pointerId === pid) reset(); });
+  stick.addEventListener("pointercancel", (e) => { if (e.pointerId === pid) reset(); });
+})();
 function updateTouchVisibility(){
   const isTouch = window.matchMedia("(pointer: coarse)").matches || ("ontouchstart" in window) || (navigator.maxTouchPoints || 0) > 0;
   document.getElementById("touch").style.display = (isTouch && (mode === "play" || mode === "lighting")) ? "block" : "none";
