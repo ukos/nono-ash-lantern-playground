@@ -28,12 +28,20 @@
   #dlgName { font-size:13px; color:#E0A526; margin-bottom:4px; }
   #dlgText { font-size:17px; line-height:1.65; }
   #dlgNext { text-align:right; font-size:12px; color:#7A7F85; }
-  /* ---------- touch controls ---------- */
-  #touch { position:absolute; inset:auto 0 0 0; display:none; justify-content:space-between; padding:0 14px 14px 14px; pointer-events:none; }
-  .tgroup { display:flex; gap:12px; pointer-events:none; }
-  .tc { pointer-events:auto; width:64px; height:64px; border-radius:50%; border:1px solid rgba(242,235,224,.45);
-    background:rgba(20,23,28,.55); color:#F2EBE0; font-size:15px; display:flex; align-items:center; justify-content:center; }
-  .tc.on { background:rgba(224,165,38,.65); }
+  /* ---------- touch controls: same form as the puzzle stages ----------
+     right-bottom cluster; action row above a 44px dpad (layout standard:
+     one control language across the whole title) */
+  #touch { position:absolute; right:12px; bottom:12px; display:none; pointer-events:none; }
+  .controls-right { display:flex; flex-direction:column; align-items:flex-end; gap:6px; }
+  .act-row { display:flex; gap:6px; }
+  .tc { pointer-events:auto; display:flex; align-items:center; justify-content:center; cursor:pointer; }
+  .act-row .tc { min-width:88px; height:40px; padding:0 14px; border-radius:6px; font-size:15px;
+    background:rgba(224,165,38,.92); color:#2B2A29; border:1px solid rgba(43,42,41,.5); font-weight:700; }
+  .dpad { display:grid; grid-template-columns:44px 44px 44px; grid-template-rows:44px 44px; gap:4px; opacity:.92; }
+  .dpad .tc { width:44px; height:44px; border-radius:6px; font-size:16px;
+    background:rgba(242,235,224,.88); color:#2B2A29; border:1px solid rgba(43,42,41,.35); }
+  .dpad .tc.empty { visibility:hidden; }
+  .tc.on { background:rgba(31,110,120,.9) !important; color:#F2EBE0 !important; }
   /* ---------- generic overlay ---------- */
   #overlay { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
     background:rgba(20,23,28,.78); flex-direction:column; text-align:center; padding:20px; box-sizing:border-box; }
@@ -59,13 +67,18 @@
     <div id="dialogue"><div id="dlgName">トウヤ</div><div id="dlgText"></div><div id="dlgNext">タップ / E で進む</div></div>
 
     <div id="touch">
-      <div class="tgroup">
-        <div class="tc" id="tcLeft">◀</div>
-        <div class="tc" id="tcRight">▶</div>
-      </div>
-      <div class="tgroup">
-        <div class="tc" id="tcLight">灯す</div>
-        <div class="tc" id="tcJump">跳ぶ</div>
+      <div class="controls-right">
+        <div class="act-row">
+          <div class="tc" id="tcLight">灯す</div>
+        </div>
+        <div class="dpad">
+          <div class="tc empty"></div>
+          <div class="tc" id="tcJump">▲</div>
+          <div class="tc empty"></div>
+          <div class="tc" id="tcLeft">◀</div>
+          <div class="tc empty"></div>
+          <div class="tc" id="tcRight">▶</div>
+        </div>
       </div>
     </div>
 
@@ -208,7 +221,21 @@ function smoothNoise(x){ // smooth 1D noise from the pre-rendered table
   const b = g.getImageData((Math.floor(x) + 1) % 256, 40, 1, 1).data[0] / 255;
   const t = x - Math.floor(x); return a + (b - a) * (t * t * (3 - 2 * t));
 }
-let terrainCv = null;
+let terrainCv = null, sideTex = null;
+function buildSideTexture(){
+  // terrain standard §5: the side face takes a photographic texture with
+  // noise over it. The texture is sampled from this stage's own backdrop
+  // painting (its rocky, snow-dusted slope), darkened for the cut face.
+  if (!bgImg || !bgImg.complete || !bgImg.naturalWidth) { sideTex = null; return; }
+  const c = document.createElement("canvas"); c.width = 512; c.height = 256;
+  const g = c.getContext("2d");
+  const sw = bgImg.naturalWidth, sh = bgImg.naturalHeight;
+  g.drawImage(bgImg, sw * 0.06, sh * 0.50, sw * 0.52, sh * 0.48, 0, 0, 512, 256);
+  g.fillStyle = "rgba(24,21,18,0.42)"; g.fillRect(0, 0, 512, 256);
+  g.globalAlpha = 0.14; g.fillStyle = g.createPattern(noiseCv, "repeat"); g.fillRect(0, 0, 512, 256);
+  g.globalAlpha = 1;
+  sideTex = c;
+}
 function surfaceY(stage, x){
   // the rule surface: highest platform/ground top at x (data only)
   let y = null;
@@ -241,18 +268,26 @@ function renderTerrain(stage){
   }
   if (started){
     g.lineTo(WORLD_W, H); g.lineTo(0, H); g.closePath();
+    if (sideTex){
+      g.fillStyle = g.createPattern(sideTex, "repeat"); g.fill();
+    } else {
+      const vg0 = g.createLinearGradient(0, 470, 0, H);
+      vg0.addColorStop(0, "#4B463F"); vg0.addColorStop(1, "#1D1B19");
+      g.fillStyle = vg0; g.fill();
+    }
+    // depth shading over the texture: lighter at the cut edge, sinking down
     const vg = g.createLinearGradient(0, 470, 0, H);
-    vg.addColorStop(0, "#4B463F"); vg.addColorStop(0.45, "#37332E"); vg.addColorStop(1, "#1D1B19");
+    vg.addColorStop(0, "rgba(214,216,218,0.10)"); vg.addColorStop(0.35, "rgba(0,0,0,0.12)"); vg.addColorStop(1, "rgba(8,7,6,0.62)");
     g.fillStyle = vg; g.fill();
     g.save(); g.clip();
     const pat = g.createPattern(noiseCv, "repeat");
     g.globalAlpha = 0.16; g.fillStyle = pat; g.fillRect(0, 460, WORLD_W, H - 460);
-    g.globalAlpha = 0.20; g.fillStyle = "#252B33";
+    g.globalAlpha = 0.30; g.fillStyle = "#252B33";
     for (let i = 0; i < 300; i++){
       const nx = Math.random() * WORLD_W, ny = 486 + Math.random() * 160;
       g.fillRect(nx, ny, 22 + Math.random() * 70, 2 + Math.random() * 3);
     }
-    g.globalAlpha = 0.13; g.fillStyle = "#D6D8DA";
+    g.globalAlpha = 0.22; g.fillStyle = "#D6D8DA";
     for (let i = 0; i < 130; i++){
       const nx = Math.random() * WORLD_W, ny = 492 + Math.random() * 130;
       g.fillRect(nx, ny, 8 + Math.random() * 30, 2);
@@ -282,8 +317,9 @@ function renderTerrain(stage){
   }
   // platform blocks: same material language (gradient side, snow cap)
   for (const p of stage.platforms){
+    if (sideTex){ g.fillStyle = g.createPattern(sideTex, "repeat"); g.fillRect(p.x, p.y + 3, p.w, 27); }
     const pg = g.createLinearGradient(0, p.y, 0, p.y + 30);
-    pg.addColorStop(0, "#4B463F"); pg.addColorStop(1, "#2A2724");
+    pg.addColorStop(0, "rgba(214,216,218,0.08)"); pg.addColorStop(1, "rgba(8,7,6,0.55)");
     g.fillStyle = pg; g.fillRect(p.x, p.y + 3, p.w, 27);
     g.fillStyle = "#C9CCCE"; g.fillRect(p.x, p.y - 3, p.w, 6 + smoothNoise(p.x * 0.07) * 4);
     g.fillStyle = "rgba(214,216,218,0.5)"; g.fillRect(p.x, p.y - 3, p.w, 2);
@@ -297,10 +333,11 @@ let player = null, camX = 0, weatherIdx = 0, weatherT = 0, oil = 100, elapsed = 
 let dlgLines = [], dlgPos = 0, dlgAfter = null, lightT = 0, warnT = 0, stepT = 0;
 let ashDepth = []; // per 10px column, 0..1 (data; rendering reads it)
 let footprints = [];
+let footPuffs = [];
 const keys = {};
 let touchState = { left:false, right:false, jump:false, light:false };
 
-function resetAsh(){ ashDepth = new Array(Math.ceil(WORLD_W / 10)).fill(0); footprints = []; }
+function resetAsh(){ ashDepth = new Array(Math.ceil(WORLD_W / 10)).fill(0); footprints = []; footPuffs = []; }
 function ashAt(x){
   const zone = stage.ashZones.some(z => x >= z.x && x <= z.x2);
   if (!zone) return 0;
@@ -309,10 +346,13 @@ function ashAt(x){
 }
 function startStage(idx, fromContinue){
   stageIdx = idx; stage = STAGES[idx];
-  bgImg = new Image(); bgImg.src = stage.bg;
+  bgImg = new Image();
+  bgImg.onload = () => { buildSideTexture(); renderTerrain(stage); };
+  bgImg.src = stage.bg;
+  if (bgImg.complete && bgImg.naturalWidth) { buildSideTexture(); }
   renderTerrain(stage); resetAsh();
   player = { x: stage.spawn.x, y: stage.spawn.y, vx: 0, vy: 0, face: 1, onGround: true,
-             anim: 0, frame: 0, lighting: false, stumbleT: 0 };
+             anim: 0, frame: 0, lighting: false, stumbleT: 0, dist: 0, puffT: 0 };
   camX = 0; weatherIdx = 0; weatherT = 0; oil = 100; elapsed = 0; warnT = 0;
   dlgLines = stage.intro.slice(); dlgPos = 0; dlgAfter = "play"; mode = "dialogue";
   document.getElementById("titleScreen").classList.add("hidden");
@@ -449,12 +489,20 @@ function update(dt){
       j.taken = true; oil = Math.min(100, oil + 30); sfx.oil();
     }
   }
-  // footsteps + footprints in accumulated ash
+  // footsteps + footprints in accumulated ash + kicked-up snow dust
   if (player.onGround && Math.abs(player.vx) > 30){
+    player.dist += Math.abs(player.vx) * dt;
     stepT += dt;
     if (stepT > 0.21){ stepT = 0; sfx.step(); }
     if (depth > 0.25 && Math.random() < dt * 8) footprints.push({ x: player.x, y: player.y, a: 0.5 });
+    player.puffT += dt;
+    if (player.puffT > 0.11){
+      player.puffT = 0;
+      footPuffs.push({ x: player.x - player.face * 10, y: player.y - 2, life: 0.55, vx: -player.face * (14 + Math.random() * 16) });
+    }
   }
+  for (const p of footPuffs){ p.life -= dt; p.x += p.vx * dt; p.y -= 12 * dt; }
+  footPuffs = footPuffs.filter(p => p.life > 0);
   if (footprints.length > 60) footprints.splice(0, footprints.length - 60);
   for (const f of footprints) f.a -= dt * 0.05;
   footprints = footprints.filter(f => f.a > 0);
@@ -465,7 +513,7 @@ function update(dt){
   else if (!player.onGround) player.frame = player.vy < 0 ? 6 : 7;
   else if (player.stumbleT > 0) player.frame = 12;
   else if (wNow.type === "blizzard" && move <= 0) player.frame = (Math.floor(player.anim * 2) % 2) + 10;
-  else if (Math.abs(player.vx) > 25) player.frame = 2 + (Math.floor(player.anim * 8) % 4);
+  else if (Math.abs(player.vx) > 25) player.frame = 2 + (Math.floor(player.dist / 42) % 4);
   else player.frame = Math.floor(player.anim * 1.4) % 2;
 
   // camera
@@ -523,6 +571,11 @@ function draw(){
     ctx.fillStyle = `rgba(37,43,51,${(f.a * 0.5).toFixed(3)})`;
     ctx.beginPath(); ctx.ellipse(sx(f.x), f.y + 3, 7, 2.4, 0, 0, 6.29); ctx.fill();
   }
+  // kicked-up snow dust while walking
+  for (const p of footPuffs){
+    ctx.fillStyle = `rgba(214,216,218,${(p.life * 0.55).toFixed(3)})`;
+    ctx.beginPath(); ctx.ellipse(sx(p.x), p.y, 6 + (0.55 - p.life) * 10, 3 + (0.55 - p.life) * 5, 0, 0, 6.29); ctx.fill();
+  }
   // oil jars
   for (const j of stage.oilJars){
     if (j.taken) continue;
@@ -571,10 +624,16 @@ function draw(){
     const gg = ctx.createRadialGradient(gx, gy, 3, gx, gy, 74 * flick);
     gg.addColorStop(0, "rgba(224,165,38,0.34)"); gg.addColorStop(1, "rgba(224,165,38,0)");
     ctx.fillStyle = gg; ctx.fillRect(gx - 90, gy - 90, 180, 180);
-    // body
+    // body: stride bob and a slight sway make the walk read, on top of the
+    // distance-synced frames
+    const walking = player.onGround && Math.abs(player.vx) > 25 && mode === "play";
+    const bob = walking ? -Math.abs(Math.sin(player.dist / 42 * Math.PI)) * 2.4
+                        : Math.sin(elapsed * 1.5) * 0.8;
+    const sway = walking ? Math.sin(player.dist / 42 * Math.PI) * 0.022 : 0;
     ctx.save();
+    ctx.translate(px, py + 4); ctx.rotate(sway * player.face); ctx.translate(-px, -(py + 4));
     if (player.face < 0){ ctx.translate(px, 0); ctx.scale(-1, 1); ctx.translate(-px, 0); }
-    ctx.drawImage(fr, dx, dy, dw, dh);
+    ctx.drawImage(fr, dx, dy + bob, dw, dh);
     ctx.restore();
   }
   // particles
@@ -652,7 +711,7 @@ bindTouch("tcLeft", "left"); bindTouch("tcRight", "right");
 bindTouch("tcJump", "jump"); bindTouch("tcLight", "light");
 function updateTouchVisibility(){
   const isTouch = window.matchMedia("(pointer: coarse)").matches || ("ontouchstart" in window) || (navigator.maxTouchPoints || 0) > 0;
-  document.getElementById("touch").style.display = (isTouch && (mode === "play" || mode === "lighting")) ? "flex" : "none";
+  document.getElementById("touch").style.display = (isTouch && (mode === "play" || mode === "lighting")) ? "block" : "none";
 }
 
 /* ---------------- title buttons (standard v1.2) ---------------- */
