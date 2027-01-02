@@ -4,6 +4,10 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>ASH &amp; LANTERN — 灰の郵便路（アクション面 h-1〜h-2）</title>
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
+<link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <style>
   html, body { margin:0; padding:0; background:#14171c; height:100%; overflow:hidden;
     font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP",sans-serif; color:#F2EBE0;
@@ -13,10 +17,10 @@
   canvas { display:block; width:100%; height:100%; background:#252B33; touch-action:none; }
   /* ---------- title screen (title-screen standard v1.2) ---------- */
   #titleScreen { position:absolute; inset:0; display:flex; flex-direction:row;
-    padding:calc(env(safe-area-inset-top, 0px) + 20px) 20px 20px 20px; box-sizing:border-box;
+    padding:calc(var(--sa-top,0px) + 20px) 20px 20px 20px; box-sizing:border-box;
     background:linear-gradient(180deg, rgba(20,23,28,.55), rgba(20,23,28,.82)); }
-  #titleLeft { flex:1.2; display:flex; align-items:center; justify-content:center; min-width:0; }
-  #titleLeft img { max-width:100%; max-height:88%; object-fit:contain; }
+  #titleLeft { flex:1.45; display:flex; align-items:center; justify-content:center; min-width:0; }
+  #titleLeft img { max-width:100%; max-height:97%; object-fit:contain; }
   #titleRight { flex:1; display:flex; flex-direction:column; justify-content:center; overflow-y:auto; padding-left:20px; }
   .tbtn { height:56px; margin-bottom:12px; border:1px solid rgba(242,235,224,.55); border-radius:10px;
     background:rgba(37,43,51,.88); color:#F2EBE0; font-size:19px; text-align:center; cursor:pointer; flex:none; }
@@ -46,6 +50,14 @@
     background:rgba(20,23,28,.78); flex-direction:column; text-align:center; padding:20px; box-sizing:border-box; }
   #ovTitle { font-size:26px; margin-bottom:12px; }
   #ovText { font-size:16px; line-height:1.8; color:#D6D8DA; margin-bottom:20px; white-space:pre-line; }
+  /* in-game confirm dialog (standard: no native dialogs inside the wrapper) */
+  #confirmDlg { position:absolute; inset:0; display:none; align-items:center; justify-content:center;
+    background:rgba(20,23,28,.72); }
+  #confirmDlg .panel { background:rgba(37,43,51,.97); border:1px solid rgba(242,235,224,.4); border-radius:12px;
+    padding:22px 24px; width:400px; max-width:86%; text-align:center; }
+  #cfText { font-size:16px; line-height:1.7; margin-bottom:18px; }
+  .cfBtns { display:flex; gap:12px; justify-content:center; }
+  .cfBtns .tbtn { width:140px; margin-bottom:0; }
   .hidden { display:none !important; }
 </style>
 </head>
@@ -74,6 +86,7 @@
     </div>
 
     <div id="overlay"><div id="ovTitle"></div><div id="ovText"></div><button class="tbtn" id="ovBtn" style="width:280px;">もどる</button></div>
+    <div id="confirmDlg"><div class="panel"><div id="cfText"></div><div class="cfBtns"><button class="tbtn" id="cfYes">はい</button><button class="tbtn" id="cfNo">やめる</button></div></div></div>
   </div>
 </div>
 
@@ -732,18 +745,25 @@ function updateTouchVisibility(){
 }
 
 /* ---------------- title buttons (standard v1.2) ---------------- */
+let cfCount = 0;
+function showCf(){
+  cfCount++;
+  document.getElementById("cfText").textContent =
+    "セーブデータが消えます。はじめから遊びますか？（確認 " + cfCount + " / 3）";
+  document.getElementById("confirmDlg").style.display = "flex";
+}
+function hideCf(){ document.getElementById("confirmDlg").style.display = "none"; }
+document.getElementById("cfYes").addEventListener("click", () => {
+  ensureAudio();
+  if (cfCount >= 3){ hideCf(); localStorage.removeItem(SAVE_KEY); startStage(0); }
+  else showCf();
+});
+document.getElementById("cfNo").addEventListener("click", () => { ensureAudio(); hideCf(); });
 document.getElementById("btnNew").addEventListener("click", () => {
   ensureAudio();
   const save = loadSave();
-  if (save && (save.unlocked > 1 || save.cleared)){
-    let n = 0;
-    const ask = () => {
-      n++;
-      if (n <= 3){ if (confirm("セーブデータが消えます。はじめから遊びますか？（確認 " + n + " / 3）")) ask(); else return; }
-      else { localStorage.removeItem(SAVE_KEY); startStage(0); }
-    };
-    ask();
-  } else startStage(0);
+  if (save && (save.unlocked > 1 || save.cleared)){ cfCount = 0; showCf(); }
+  else startStage(0);
 });
 document.getElementById("btnContinue").addEventListener("click", () => {
   ensureAudio();
