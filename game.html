@@ -165,12 +165,18 @@ function prepareFrames(){
     const c = document.createElement("canvas"); c.width = CELL_W; c.height = CELL_H;
     const g = c.getContext("2d");
     g.drawImage(sheetImg, i * CELL_W, 0, CELL_W, CELL_H, 0, 0, CELL_W, CELL_H);
-    // feet darkening (§2): multiply a vertical gradient, feet 0.74 -> head 1.0 at 42% height
-    const grad = g.createLinearGradient(0, CELL_H, 0, CELL_H * 0.58);
+    // feet darkening (§2) + scene tint (§1): build the multiply layer on its own
+    // canvas, clip it to the sprite's own alpha (destination-in), then multiply
+    // it in. A direct multiply fill would paint the transparent area white.
+    const layer = document.createElement("canvas"); layer.width = CELL_W; layer.height = CELL_H;
+    const lg = layer.getContext("2d");
+    const grad = lg.createLinearGradient(0, CELL_H, 0, CELL_H * 0.58);
     grad.addColorStop(0, "rgb(189,189,189)"); grad.addColorStop(1, "rgb(255,255,255)");
-    g.globalCompositeOperation = "multiply"; g.fillStyle = grad; g.fillRect(0, 0, CELL_W, CELL_H);
-    // scene tint (§1): cool ash-blue multiply, kept gentle so the character is never lost
-    g.fillStyle = "rgb(226,233,242)"; g.fillRect(0, 0, CELL_W, CELL_H);
+    lg.fillStyle = grad; lg.fillRect(0, 0, CELL_W, CELL_H);
+    lg.globalCompositeOperation = "multiply"; lg.fillStyle = "rgb(226,233,242)"; lg.fillRect(0, 0, CELL_W, CELL_H);
+    lg.globalCompositeOperation = "destination-in";
+    lg.drawImage(sheetImg, i * CELL_W, 0, CELL_W, CELL_H, 0, 0, CELL_W, CELL_H);
+    g.globalCompositeOperation = "multiply"; g.drawImage(layer, 0, 0);
     g.globalCompositeOperation = "source-over";
     frames.push(c);
     const s = document.createElement("canvas"); s.width = CELL_W; s.height = CELL_H;
@@ -214,43 +220,73 @@ function renderTerrain(stage){
   terrainCv = document.createElement("canvas"); terrainCv.width = WORLD_W; terrainCv.height = H;
   const g = terrainCv.getContext("2d");
   const step = 10;
-  // side face first (darker ash-rock), then the top band (snow-ash)
-  for (const pass of ["side", "top"]){
-    g.beginPath();
-    let started = false, prevY = null;
-    for (let x = 0; x <= WORLD_W; x += step){
-      let y = surfaceY(stage, x);
-      if (y === null){ started = false; prevY = null; continue; }
-      // average nearby heights + jitter the edge line (terrain §4)
-      let avg = 0, cnt = 0;
-      for (const dx of [-14, 0, 14]){ const yy = surfaceY(stage, x + dx); if (yy !== null){ avg += yy; cnt++; } }
-      y = avg / cnt;
-      y += (smoothNoise(x * 0.11) - 0.5) * 3;          // small bumps on the walk surface
-      const topY = (pass === "top") ? y : y + 14 + (smoothNoise(x * 0.05 + 90) - 0.5) * 22;
-      if (!started){ g.moveTo(x, topY); started = true; }
-      else g.lineTo(x, topY);
-      prevY = topY;
-    }
-    if (!started) continue;
-    if (pass === "side"){
-      g.lineTo(WORLD_W, H); g.lineTo(0, H); g.closePath();
-      g.fillStyle = "#3A3733"; g.fill();
-      g.globalAlpha = 0.25; g.fillStyle = "#252B33";
-      for (let i = 0; i < 260; i++){
-        const nx = Math.random() * WORLD_W, ny = 480 + Math.random() * 170;
-        g.fillRect(nx, ny, 26 + Math.random() * 60, 3);
-      }
-      g.globalAlpha = 1;
-    } else {
-      g.lineWidth = 13; g.strokeStyle = "#C9CCCE"; g.lineCap = "round"; g.stroke();
-      g.lineWidth = 5; g.strokeStyle = "#D6D8DA"; g.stroke();
-    }
+  // the walk line, from the data, smoothed (terrain §4)
+  const lineY = (x) => {
+    let y = surfaceY(stage, x);
+    if (y === null) return null;
+    let avg = 0, cnt = 0;
+    for (const dx of [-14, 0, 14]){ const yy = surfaceY(stage, x + dx); if (yy !== null){ avg += yy; cnt++; } }
+    return avg / cnt + (smoothNoise(x * 0.11) - 0.5) * 3;
+  };
+  // side face: a textured slope, not a flat slab. Vertical gradient that
+  // sinks into the backdrop's darkness, noise mottling from the pre-rendered
+  // table (§8), strata lines and scattered rock flecks (§5).
+  g.beginPath();
+  let started = false;
+  for (let x = 0; x <= WORLD_W; x += step){
+    const y = lineY(x);
+    if (y === null){ started = false; continue; }
+    const sideY = y + 16 + (smoothNoise(x * 0.05 + 90) - 0.5) * 22;
+    if (!started){ g.moveTo(x, sideY); started = true; } else g.lineTo(x, sideY);
   }
-  // platform blocks get a visible side under their tops
+  if (started){
+    g.lineTo(WORLD_W, H); g.lineTo(0, H); g.closePath();
+    const vg = g.createLinearGradient(0, 470, 0, H);
+    vg.addColorStop(0, "#4B463F"); vg.addColorStop(0.45, "#37332E"); vg.addColorStop(1, "#1D1B19");
+    g.fillStyle = vg; g.fill();
+    g.save(); g.clip();
+    const pat = g.createPattern(noiseCv, "repeat");
+    g.globalAlpha = 0.16; g.fillStyle = pat; g.fillRect(0, 460, WORLD_W, H - 460);
+    g.globalAlpha = 0.20; g.fillStyle = "#252B33";
+    for (let i = 0; i < 300; i++){
+      const nx = Math.random() * WORLD_W, ny = 486 + Math.random() * 160;
+      g.fillRect(nx, ny, 22 + Math.random() * 70, 2 + Math.random() * 3);
+    }
+    g.globalAlpha = 0.13; g.fillStyle = "#D6D8DA";
+    for (let i = 0; i < 130; i++){
+      const nx = Math.random() * WORLD_W, ny = 492 + Math.random() * 130;
+      g.fillRect(nx, ny, 8 + Math.random() * 30, 2);
+    }
+    g.restore();
+  }
+  // top band: snow-ash as a filled shape with noise-varied thickness and a
+  // soft shadow line under it, so the surface reads as ground, not a stripe
+  for (const pass of ["shadow", "snow", "light"]){
+    g.beginPath();
+    let st = false;
+    for (let x = 0; x <= WORLD_W; x += step){
+      const y = lineY(x);
+      if (y === null){ st = false; continue; }
+      const th = pass === "snow" ? 7 + smoothNoise(x * 0.07 + 30) * 8 : (pass === "shadow" ? 17 : 3.5);
+      const yy = pass === "shadow" ? y + 3 : y - 2;
+      if (!st){ g.moveTo(x, yy); st = true; } else g.lineTo(x, yy);
+      if (x % 40 === 0){ /* keep path segments aligned */ }
+      g.lineTo(x, yy + th);
+      g.lineTo(x, yy);
+    }
+    if (!st) continue;
+    if (pass === "shadow"){ g.strokeStyle = "rgba(16,18,22,0.35)"; g.lineWidth = 5; }
+    else if (pass === "snow"){ g.strokeStyle = "#B9BCBF"; g.lineWidth = 9; }
+    else { g.strokeStyle = "#D6D8DA"; g.lineWidth = 3; }
+    g.lineCap = "round"; g.stroke();
+  }
+  // platform blocks: same material language (gradient side, snow cap)
   for (const p of stage.platforms){
-    g.fillStyle = "#45413C";
-    g.fillRect(p.x, p.y + 4, p.w, 26);
-    g.fillStyle = "#D6D8DA"; g.fillRect(p.x, p.y - 3, p.w, 7);
+    const pg = g.createLinearGradient(0, p.y, 0, p.y + 30);
+    pg.addColorStop(0, "#4B463F"); pg.addColorStop(1, "#2A2724");
+    g.fillStyle = pg; g.fillRect(p.x, p.y + 3, p.w, 27);
+    g.fillStyle = "#C9CCCE"; g.fillRect(p.x, p.y - 3, p.w, 6 + smoothNoise(p.x * 0.07) * 4);
+    g.fillStyle = "rgba(214,216,218,0.5)"; g.fillRect(p.x, p.y - 3, p.w, 2);
   }
 }
 
@@ -584,10 +620,11 @@ function drawHUD(){
 }
 
 /* ---------------- main loop ---------------- */
-let lastT = 0;
+let lastT = 0, lastModeShown = "";
 function loop(t){
   requestAnimationFrame(loop);
   const dt = Math.min(0.05, (t - lastT) / 1000 || 0.016); lastT = t;
+  if (mode !== lastModeShown){ lastModeShown = mode; updateTouchVisibility(); }
   if (stage && (mode === "play" || mode === "lighting" || mode === "dialogue")){ update(dt); updateParts(dt); }
   draw();
 }
@@ -614,7 +651,7 @@ function bindTouch(id, prop){
 bindTouch("tcLeft", "left"); bindTouch("tcRight", "right");
 bindTouch("tcJump", "jump"); bindTouch("tcLight", "light");
 function updateTouchVisibility(){
-  const isTouch = window.matchMedia("(pointer: coarse)").matches;
+  const isTouch = window.matchMedia("(pointer: coarse)").matches || ("ontouchstart" in window) || (navigator.maxTouchPoints || 0) > 0;
   document.getElementById("touch").style.display = (isTouch && (mode === "play" || mode === "lighting")) ? "flex" : "none";
 }
 
