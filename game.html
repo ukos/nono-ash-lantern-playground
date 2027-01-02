@@ -596,19 +596,28 @@ function draw(){
   // ---- player (blending standard §2 contact shadow, §3 shape shadow, §1 tint baked in) ----
   if (player && frames.length){
     const px = sx(player.x), py = player.y;
-    const airH = Math.max(0, (surfaceY(stage, player.x) || player.y) - player.y);
-    const shrink = Math.max(0.45, 1 - airH / 320);
-    ctx.fillStyle = "rgba(10,12,16,0.42)";
-    ctx.beginPath(); ctx.ellipse(px, py + 5, 30 * shrink, 6.5 * shrink, 0, 0, 6.29); ctx.fill();
-    ctx.fillStyle = "rgba(10,12,16,0.20)";
-    ctx.beginPath(); ctx.ellipse(px, py + 6, 52 * shrink, 10 * shrink, 0, 0, 6.29); ctx.fill();
+    // shadows belong to the ground surface under him, never to his feet:
+    // they stay on the surface and fade out as he leaves it
+    const surfY = surfaceY(stage, player.x);
+    const groundLine = (surfY === null || surfY === undefined) ? py : surfY;
+    const airH = Math.max(0, groundLine - py);
+    const fade = Math.max(0, 1 - airH / 110);
+    const shrink = Math.max(0.4, 1 - airH / 160);
+    if (fade > 0){
+      ctx.fillStyle = `rgba(10,12,16,${(0.42 * fade).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(px, groundLine + 5, 30 * shrink, 6.5 * shrink, 0, 0, 6.29); ctx.fill();
+      ctx.fillStyle = `rgba(10,12,16,${(0.20 * fade).toFixed(3)})`;
+      ctx.beginPath(); ctx.ellipse(px, groundLine + 6, 52 * shrink, 10 * shrink, 0, 0, 6.29); ctx.fill();
+    }
     const fr = frames[player.frame], sh = frameShadows[player.frame];
     const dw = 92, dh = 110, dx = px - dw / 2, dy = py - dh + 6;
     // shape shadow: the silhouette laid on the ground, away from the sky light
-    ctx.save(); ctx.globalAlpha = 0.20 * shrink;
-    ctx.translate(px, py + 4); ctx.transform(1, 0, -0.55, 0.36, 0, 0);
-    if (player.face < 0) ctx.scale(-1, 1);
-    ctx.drawImage(sh, -dw / 2, -dh, dw, dh); ctx.restore();
+    if (fade > 0){
+      ctx.save(); ctx.globalAlpha = 0.20 * shrink * fade;
+      ctx.translate(px, groundLine + 4); ctx.transform(1, 0, -0.55, 0.36, 0, 0);
+      if (player.face < 0) ctx.scale(-1, 1);
+      ctx.drawImage(sh, -dw / 2, -dh, dw, dh); ctx.restore();
+    }
     // lantern glow
     const gx = px + player.face * 20, gy = dy + 52;
     const flick = 0.9 + Math.sin(elapsed * 11) * 0.1;
