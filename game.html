@@ -109,7 +109,7 @@ const STAGES = [
                {type:"blizzard", label:"吹雪", dur:7, drain:1.65, wind:-115},
                {type:"calm", label:"凪", dur:6, drain:0.55, wind:0} ],
     ground: [ {x:0, y:520, w:WORLD_W} ],
-    platforms: [ {x:300, y:438, w:190}, {x:1520, y:462, w:150} ],
+    platforms: [ {x:300, y:438, w:190, art:"fence"}, {x:1520, y:462, w:150, art:"boulders"} ],
     ashZones: [ {x:880, x2:1330} ],
     lamp: {x:2165, y:520, label:"番屋灯"},
     oilJars: [ {x:378, y:438} ],
@@ -123,7 +123,7 @@ const STAGES = [
                {type:"ash", label:"灰降り", dur:8, drain:1.10, wind:0},
                {type:"calm", label:"凪", dur:5, drain:0.55, wind:0} ],
     ground: [ {x:0, y:520, w:1010}, {x:1430, y:520, w:WORLD_W-1430} ],
-    platforms: [ {x:1135, y:592, w:130}, {x:1332, y:548, w:96} ],
+    platforms: [ {x:1135, y:592, w:130, art:"stone"}, {x:1332, y:548, w:96, art:"stone"} ],
     ashZones: [],
     lamp: {x:2165, y:520, label:"送達灯"},
     oilJars: [ {x:1185, y:592} ],
@@ -175,6 +175,18 @@ const sfx = {
    §1 scene tint with a floor, §2 feet darkening gradient (0.74 -> 1.0 over 42%). */
 const CELL_W = 200, CELL_H = 240;
 const sheetImg = new Image();
+/* shared prop assets from the puzzle-side production (dev repo assets/src):
+   street lamps, stone block, boulders, fence — the title's own objects */
+const props = {};
+for (const [k, src] of Object.entries({
+  lampU: "assets/props/lamp-unlit.png", lampL: "assets/props/lamp-lit.png",
+  stone: "assets/props/stone-block.png", boulders: "assets/props/boulders.png",
+  fence: "assets/props/fence.png",
+})){
+  const im = new Image();
+  im.onload = () => { if (stage) renderTerrain(stage); };
+  im.src = src; props[k] = im;
+}
 let frames = [], frameShadows = [];
 function prepareFrames(){
   frames = []; frameShadows = [];
@@ -319,14 +331,22 @@ function renderTerrain(stage){
     else { g.strokeStyle = "#D6D8DA"; g.lineWidth = 3; }
     g.lineCap = "round"; g.stroke();
   }
-  // platform blocks: same material language (gradient side, snow cap)
+  // platforms are the title's shared prop assets, not drawn boxes:
+  // stone block (h-2 ledges), snow boulders (h-1 bank), fence scaffold (h-1 roof)
   for (const p of stage.platforms){
-    if (sideTex){ g.fillStyle = g.createPattern(sideTex, "repeat"); g.fillRect(p.x, p.y + 3, p.w, 27); }
-    const pg = g.createLinearGradient(0, p.y, 0, p.y + 30);
-    pg.addColorStop(0, "rgba(214,216,218,0.08)"); pg.addColorStop(1, "rgba(8,7,6,0.55)");
-    g.fillStyle = pg; g.fillRect(p.x, p.y + 3, p.w, 27);
-    g.fillStyle = "#C9CCCE"; g.fillRect(p.x, p.y - 3, p.w, 6 + smoothNoise(p.x * 0.07) * 4);
-    g.fillStyle = "rgba(214,216,218,0.5)"; g.fillRect(p.x, p.y - 3, p.w, 2);
+    const img = p.art ? props[p.art] : null;
+    if (img && img.complete && img.naturalWidth){
+      const iw = p.w, ih = iw * img.naturalHeight / img.naturalWidth;
+      const topFrac = p.art === "fence" ? 0.36 : 0.09; // where the walkable top sits in the image
+      g.drawImage(img, p.x, p.y - ih * topFrac, iw, ih);
+    } else {
+      if (sideTex){ g.fillStyle = g.createPattern(sideTex, "repeat"); g.fillRect(p.x, p.y + 3, p.w, 27); }
+      const pg = g.createLinearGradient(0, p.y, 0, p.y + 30);
+      pg.addColorStop(0, "rgba(214,216,218,0.08)"); pg.addColorStop(1, "rgba(8,7,6,0.55)");
+      g.fillStyle = pg; g.fillRect(p.x, p.y + 3, p.w, 27);
+      g.fillStyle = "#C9CCCE"; g.fillRect(p.x, p.y - 3, p.w, 6 + smoothNoise(p.x * 0.07) * 4);
+      g.fillStyle = "rgba(214,216,218,0.5)"; g.fillRect(p.x, p.y - 3, p.w, 2);
+    }
   }
 }
 
@@ -588,23 +608,21 @@ function draw(){
     ctx.fillStyle = "#E0A526"; ctx.fillRect(jx - 3, jy - 25, 6, 6);
     ctx.fillStyle = "rgba(224,165,38,0.85)"; ctx.fillRect(jx - 2, jy - 14, 4, 6);
   }
-  // goal lamp post (foreground, game object)
+  // goal lamp: the shared prop asset (unlit / lit pair), not a drawn stick
   const lx = sx(stage.lamp.x), ly = stage.lamp.y, lit = (mode === "lighting" || mode === "dialogue" && dlgAfter === "next");
-  ctx.strokeStyle = "#2B2A29"; ctx.lineWidth = 7;
-  ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx, ly - 128); ctx.lineTo(lx + 20, ly - 128); ctx.stroke();
-  ctx.fillStyle = "#2B2A29"; ctx.fillRect(lx + 12, ly - 126, 17, 24);
+  const lampImg = lit ? props.lampL : props.lampU;
+  if (lampImg && lampImg.complete && lampImg.naturalWidth){
+    const lh = 212, lw = lh * lampImg.naturalWidth / lampImg.naturalHeight;
+    ctx.drawImage(lampImg, lx - lw * 0.62, ly + 2 - lh, lw, lh);
+  }
   if (lit){
     const fl = 0.85 + Math.sin(elapsed * 9) * 0.15;
-    const grd = ctx.createRadialGradient(lx + 20, ly - 114, 4, lx + 20, ly - 114, 120 * fl);
-    grd.addColorStop(0, "rgba(224,165,38,0.55)"); grd.addColorStop(1, "rgba(224,165,38,0)");
-    ctx.fillStyle = grd; ctx.fillRect(lx - 110, ly - 240, 260, 260);
-    ctx.fillStyle = "#E0A526"; ctx.fillRect(lx + 15, ly - 122, 11, 16);
-  } else {
-    ctx.fillStyle = "rgba(120,128,136,0.6)"; ctx.fillRect(lx + 15, ly - 122, 11, 16);
-    if (mode === "play" && Math.abs(player.x - stage.lamp.x) < 78){
-      ctx.fillStyle = "#F2EBE0"; ctx.font = "15px sans-serif"; ctx.textAlign = "center";
-      ctx.fillText("E / 灯す", lx + 10, ly - 150);
-    }
+    const grd = ctx.createRadialGradient(lx + 8, ly - 138, 4, lx + 8, ly - 138, 120 * fl);
+    grd.addColorStop(0, "rgba(224,165,38,0.5)"); grd.addColorStop(1, "rgba(224,165,38,0)");
+    ctx.fillStyle = grd; ctx.fillRect(lx - 120, ly - 260, 280, 280);
+  } else if (mode === "play" && Math.abs(player.x - stage.lamp.x) < 78){
+    ctx.fillStyle = "#F2EBE0"; ctx.font = "15px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("E / 灯す", lx + 8, ly - 228);
   }
   // ---- player (blending standard §2 contact shadow, §3 shape shadow, §1 tint baked in) ----
   if (player && frames.length){
